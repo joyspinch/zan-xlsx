@@ -1,0 +1,7 @@
+{
+  "data_xlsx_hardening": {
+    "arc": true,
+    "out": "tests/conformance/data_xlsx_hardening.out",
+    "src": "tests/conformance/data_xlsx_hardening.zan"
+  }
+}
