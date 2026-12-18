@@ -54,10 +54,10 @@ _scratch/xlsx_file.exe verify _scratch/file.xlsx
 
 ```
 # CLI 独立 exe（含 tools/xlsx2csv）
-D:/project/zan-lang/build/zanc.exe $(find packages/Zan.Xlsx/src tools/xlsx2csv -name "*.zan"; find packages/Zan.Office.Core/src -name "*.zan") --auto-stdlib -o build/xlsx2csv.exe
+zanc2 $(find .zan-packages/Zan.Xlsx/src tools/xlsx2csv -name "*.zan"; find .zan-packages/Zan.Office.Core/src -name "*.zan") --auto-stdlib -o build/xlsx2csv.exe
 
 # 探针（不含 tools/xlsx2csv——探针与 CLI 都有 Main，同编会抢入口）
-D:/project/zan-lang/build/zanc.exe $(find packages/Zan.Xlsx/src -name "*.zan"; find packages/Zan.Office.Core/src -name "*.zan") _scratch/w2-xlsx/<探针>.zan --auto-stdlib -o build/<名字>.exe
+zanc2 $(find .zan-packages/Zan.Xlsx/src -name "*.zan"; find .zan-packages/Zan.Office.Core/src -name "*.zan") _scratch/w2-xlsx/<探针>.zan --auto-stdlib -o build/<名字>.exe
 ```
 
 ## CLI
