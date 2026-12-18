@@ -878,6 +878,7 @@ public partial class XlsxWriter {
                 }
             }
         } catch (Exception) {
+            // best-effort: fall back on malformed optional input
         }
     }
 
