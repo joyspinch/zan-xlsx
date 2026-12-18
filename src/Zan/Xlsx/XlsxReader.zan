@@ -937,6 +937,7 @@ public class XlsxReader {
             if (!XlsxReader.IsElement(doc, slot, "row")) { continue; }
             ordinal = ordinal + 1;
             XmlNode rowEl = doc.NodeAt(slot);
+            if (rowEl == null) { continue; }
             int rowIdx = 0;
             string rText = rowEl.AttrOr("r", "");
             if (!NumText.TryParseInt(rText, out rowIdx) || rowIdx < 1) {
@@ -997,7 +998,7 @@ public class XlsxReader {
                     this.warnings.Add("cell: 共享公式从属格 si=" + psi.ToString() + " 平移失败，公式留空");
                     continue;
                 }
-                if (shifted[0] == 61) { shifted = shifted.Substring(1); }
+                if (shifted[0] == 61) { string s2 = shifted.Substring(1); shifted = s2 != null ? s2 : ""; }
                 sheet.SetFormulaCore(pr, pc, shifted);
             }
             this.pendingSharedRows = null;
@@ -1169,7 +1170,7 @@ public class XlsxReader {
             this.warnings.Add("cell: 共享公式从属格 si=" + si.ToString() + " 平移失败，公式留空");
             return;
         }
-        if (shifted[0] == 61) { shifted = shifted.Substring(1); }
+        if (shifted[0] == 61) { string s2 = shifted.Substring(1); shifted = s2 != null ? s2 : ""; }
         sheet.SetFormulaCore(row, col, shifted);
     }
 
@@ -1927,9 +1928,9 @@ public class XlsxReader {
             Sheet sh = doc.GetSheet(sp.sheetId);
             if (sh == null || sp.partPath == "" || sp.relsPath == "") { continue; }
             XmlDocument sRelsDoc = this.TryLoadXml(sp.relsPath, false);
-            if (sRelsDoc == null || sRelsDoc.RootElement() == null) { continue; }
+            if (sRelsDoc == null) { continue; }
             XmlNode rRoot = sRelsDoc.RootElement();
-            if (rRoot.children == null) { continue; }
+            if (rRoot == null || rRoot.children == null) { continue; }
             for (int ri = 0; ri < rRoot.children.Count; ri = ri + 1) {
                 XmlNode rn = rRoot.children[ri];
                 if (rn.kind != 0 || XmlNode.LocalNameOf(rn.name) != "Relationship") { continue; }
@@ -1955,9 +1956,9 @@ public class XlsxReader {
             Sheet sh = doc.GetSheet(sp.sheetId);
             if (sh == null || sp.partPath == "" || sp.relsPath == "") { continue; }
             XmlDocument sRelsDoc = this.TryLoadXml(sp.relsPath, false);
-            if (sRelsDoc == null || sRelsDoc.RootElement() == null) { continue; }
+            if (sRelsDoc == null) { continue; }
             XmlNode rRoot = sRelsDoc.RootElement();
-            if (rRoot.children == null) { continue; }
+            if (rRoot == null || rRoot.children == null) { continue; }
             for (int ri = 0; ri < rRoot.children.Count; ri = ri + 1) {
                 XmlNode rn = rRoot.children[ri];
                 if (rn.kind != 0 || XmlNode.LocalNameOf(rn.name) != "Relationship") { continue; }

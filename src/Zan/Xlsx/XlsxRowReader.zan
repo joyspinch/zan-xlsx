@@ -143,6 +143,7 @@ public class XlsxRowReader {
         int root = doc.RootElement();
         XlsxReadRow row = new XlsxReadRow();
         XmlNode node = doc.NodeAt(root);
+        if (node == null) { return false; }
         string r = node.AttrOr("r", "");
         int number = this.nextRow + 1;
         if ((r != "" && !int.TryParse(r, out number)) || number <= this.nextRow || number > Sheet.MaxRows) {

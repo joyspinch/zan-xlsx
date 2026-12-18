@@ -251,7 +251,7 @@ public partial class XlsxWriter {
 
             List<string> ptRelIds = new List<string>();
             List<string> ptRelTargets = new List<string>();
-            if (hasPivots) {
+            if (hasPivots && sh != null) {
                 for (int pi = 0; pi < sh.pivotTables.Count; pi = pi + 1) {
                     PivotTableDef pt = sh.pivotTables[pi];
                     if (pt == null) { continue; }
@@ -302,7 +302,7 @@ public partial class XlsxWriter {
             }
             List<string> tblRelIds = new List<string>();
             List<string> tblRelTargets = new List<string>();
-            if (hasTables) {
+            if (hasTables && sh != null) {
                 for (int ti = 0; ti < sh.tables.Count; ti = ti + 1) {
                     TableDef tb = sh.tables[ti];
                     if (tb == null) { continue; }
@@ -479,6 +479,7 @@ public partial class XlsxWriter {
         int nextSheetId = 1;
         for (int i = 0; i < doc.SheetCount; i = i + 1) {
             Sheet sheet = doc.SheetAt(i);
+            if (sheet == null) { continue; }
             int sid = sheet.id;
             if (sid <= 0 || usedSheetIds.ContainsKey(sid)) {
                 while (usedSheetIds.ContainsKey(nextSheetId)) {
@@ -759,7 +760,7 @@ public partial class XlsxWriter {
         List<string> sheetPaths = new List<string>();
         for (int i = 0; i < sheetCount; i = i + 1) {
             Sheet sheet = doc.SheetAt(i);
-            string src = pkg.PartForSheet(sheet.id);
+            string src = sheet != null ? pkg.PartForSheet(sheet.id) : "";
             string path = "";
             if (src.Length > 0 && pkg.HasPart(src)) { path = src; }
             else { path = XlsxWriter.AllocSheetPath(used); }
@@ -843,7 +844,7 @@ public partial class XlsxWriter {
             bool modHyperlinks = sh != null && sh.hyperlinksModified;
             bool modPivots = sh != null && sh.pivotTablesModified;
             bool modTables = sh != null && sh.tablesModified;
-            if (!modDrawing && !modComments && !modHyperlinks && !modPivots && !modTables) {
+            if (sh == null || (!modDrawing && !modComments && !modHyperlinks && !modPivots && !modTables)) {
                 sheetDrawRid.Add("");
                 sheetLinkRids.Add(null);
                 sheetTableRids.Add(null);
@@ -1320,7 +1321,7 @@ public partial class XlsxWriter {
         int nextId = maxUsed >= 2147483647 ? 1 : (maxUsed + 1);
         for (int i = 0; i < doc.SheetCount; i = i + 1) {
             Sheet sheet = doc.SheetAt(i);
-            int sid = sheet.id;
+            int sid = sheet != null ? sheet.id : 0;
             if (sid <= 0 || usedIds.ContainsKey(sid)) {
                 while (usedIds.ContainsKey(nextId)) {
                     if (nextId >= 2147483647) { nextId = 1; } else { nextId = nextId + 1; }
