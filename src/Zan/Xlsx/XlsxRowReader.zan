@@ -100,14 +100,28 @@ public class XlsxRowReader {
         string part = XlsxRowReader.Target(rels, book, "worksheet", id);
         string sst = XlsxRowReader.Target(rels, book, "sharedStrings", "");
         if (sst != "") {
+            Exception sstError = null;
             XlsxXmlRecords shared = new XlsxXmlRecords(true, (XmlDoc doc) => {
-                this.strings.Add(XlsxRowReader.Text(doc, doc.RootElement()));
-                return true;
+                try {
+                    this.strings.Add(XlsxRowReader.Text(doc, doc.RootElement()));
+                    return true;
+                } catch (Exception ex) {
+                    sstError = ex;
+                    return false;
+                }
             });
-            if (!shared.Read(zip, sst, stop)) { return false; }
+            bool sstOk = shared.Read(zip, sst, stop);
+            if (sstError != null) { throw sstError; }
+            if (!sstOk) { return false; }
         }
-        XlsxXmlRecords rows = new XlsxXmlRecords(false, (XmlDoc doc) => this.Row(doc));
-        return rows.Read(zip, part, stop);
+        Exception rowError = null;
+        XlsxXmlRecords rows = new XlsxXmlRecords(false, (XmlDoc doc) => {
+            try { return this.Row(doc); }
+            catch (Exception ex) { rowError = ex; return false; }
+        });
+        bool rowsOk = rows.Read(zip, part, stop);
+        if (rowError != null) { throw rowError; }
+        return rowsOk;
     }
 
     private static string Text(XmlDoc doc, int item) {

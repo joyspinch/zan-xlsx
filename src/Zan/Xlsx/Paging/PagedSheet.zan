@@ -77,14 +77,22 @@ public class PagedSheet : PivotInput, IDisposable {
         bool complete = false;
         try {
             int reported = 0;
-            if (!XlsxRowReader.ReadFile(path, sheetIndex, (XlsxReadRow row) => {
-                sheet.Store(row, -1, null);
-                if (progress == null || sheet.height - reported < 256) { return true; }
-                reported = sheet.height;
-                if (!progress(reported, sheet.tail)) { return false; }
-                if (preview != null) { preview.OfferPreview(sheet); }
-                return true;
-            }, stop, out sheet.id, out sheet.name)) { return null; }
+            Exception storeError = null;
+            bool readOk = XlsxRowReader.ReadFile(path, sheetIndex, (XlsxReadRow row) => {
+                try {
+                    sheet.Store(row, -1, null);
+                    if (progress == null || sheet.height - reported < 256) { return true; }
+                    reported = sheet.height;
+                    if (!progress(reported, sheet.tail)) { return false; }
+                    if (preview != null) { preview.OfferPreview(sheet); }
+                    return true;
+                } catch (Exception ex) {
+                    storeError = ex;
+                    return false;
+                }
+            }, stop, out sheet.id, out sheet.name);
+            if (storeError != null) { throw storeError; }
+            if (!readOk) { return null; }
             // 完成首次写入，再向调用方交付。尾部索引和前面的块使用同一套读写逻辑。
             for (int i = 0; i < sheet.pages.Length; i++) { sheet.FlushIndex(sheet.pages[i]); }
             if (sheet.file.Length() != sheet.tail) { throw new IOException("XLSX: incomplete page file"); }
@@ -239,11 +247,15 @@ public class PagedSheet : PivotInput, IDisposable {
         string temp = path + ".values-" + Guid.New();
         XlsxWriter writer = new XlsxWriter();
         if (!writer.SaveRowsFile(new Workbook(), temp, null, Math.Max(1, this.height), Math.Max(1, this.width), (XlsxRowWriter rows) => {
-            if (this.height == 0) { rows.BeginRow(0, false, false); }
-            for (int i = 0; i < this.height; i++) {
-                XlsxReadRow item = this.Load(i);
-                rows.BeginRow(item.outlineLevel, item.hidden, item.collapsed);
-                for (int c = 0; c < item.cells.Count; c++) { rows.WriteCell(item.cells[c], 0); }
+            try {
+                if (this.height == 0) { rows.BeginRow(0, false, false); }
+                for (int i = 0; i < this.height; i++) {
+                    XlsxReadRow item = this.Load(i);
+                    rows.BeginRow(item.outlineLevel, item.hidden, item.collapsed);
+                    for (int c = 0; c < item.cells.Count; c++) { rows.WriteCell(item.cells[c], 0); }
+                }
+            } catch (Exception ex) {
+                rows.Abort(ex.Message);
             }
         })) { throw new IOException(writer.error); }
         try { File.Move(temp, path, false); }

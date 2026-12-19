@@ -16,6 +16,7 @@ public class XlsxRowWriter {
     private int styleCount;
     private int row;
     private int col;
+    private string abortError;
 
     internal XlsxRowWriter(XlsxArchive archive, StringBuilder xml, int styles) {
         this.archive = archive;
@@ -26,10 +27,18 @@ public class XlsxRowWriter {
         for (int i = 0; i < archive.colCount; i = i + 1) { this.columns.Add(A1.ColumnName(i)); }
     }
 
+    // 在流式回调内标记中止原因，交由 Write 边界统一抛给暂存发布器清理临时文件。
+    public void Abort(string reason) {
+        if (this.abortError == null) {
+            this.abortError = reason != null && reason != "" ? reason : "xlsx: 写入已中止";
+        }
+    }
+
     internal void Write(XlsxWriteRows output) {
         try {
             this.xml.Append("<sheetData>");
             output(this);
+            if (this.abortError != null) { throw new IOException(this.abortError); }
             if (this.row != this.rowCount) { throw new IOException("xlsx: 实际行数与声明不一致"); }
             this.xml.Append("</row></sheetData>");
         } finally {

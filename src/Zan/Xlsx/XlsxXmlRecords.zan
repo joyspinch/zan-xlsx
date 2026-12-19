@@ -28,8 +28,14 @@ internal class XlsxXmlRecords {
     }
 
     internal bool Read(ZipFileReader zip, string name, AtomicInt stop) {
-        if (!zip.StreamEntry(name, 536870912, (byte[] bytes, int length) =>
-                (stop == null || stop.Load() == 0) && this.Feed(bytes, length))) { return false; }
+        Exception failed = null;
+        bool ok = zip.StreamEntry(name, 536870912, (byte[] bytes, int length) => {
+            if (stop != null && stop.Load() != 0) { return false; }
+            try { return this.Feed(bytes, length); }
+            catch (Exception ex) { failed = ex; return false; }
+        });
+        if (failed != null) { throw failed; }
+        if (!ok) { return false; }
         if (!this.root || !this.data || this.depth != 0 || this.used != 0 || this.record >= 0) {
             throw new IOException("XLSX: incomplete XML " + name);
         }
