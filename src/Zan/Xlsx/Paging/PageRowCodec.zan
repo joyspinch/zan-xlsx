@@ -17,7 +17,7 @@ internal class PageRowCodec {
         int size = this.buffer.Length;
         while (size < used + extra) { size *= 2; }
         byte[] next = new byte[size];
-        NativeMemory.Copy((nint)next, (nint)this.buffer, used);
+        Buffer.BlockCopy(this.buffer, 0, next, 0, used);
         this.buffer = next;
     }
 
@@ -42,7 +42,7 @@ internal class PageRowCodec {
                 int n = v.text.Length;
                 this.Reserve(pos, 4 + n);
                 BinaryPrimitives.WriteInt32LittleEndian(this.buffer.AsSpan(pos, 4), n);
-                NativeMemory.PutString((nint)this.buffer, pos + 4, v.text, n);
+                Buffer.CopyString(v.text, 0, this.buffer, pos + 4, n);
                 pos += 4 + n;
             } else if (v.kind == CellValueKind.Bool) {
                 this.Reserve(pos, 1);

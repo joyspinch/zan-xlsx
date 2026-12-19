@@ -39,12 +39,13 @@ internal class XlsxArchive {
     internal void FlushXml(StringBuilder sb) {
         if (this.file == null || sb.Length == 0) { return; }
         if (this.buffer == null) { this.buffer = new byte[XlsxArchive.ChunkSize]; }
+        string text = sb.ToString();
         int offset = 0;
-        while (offset < sb.Length) {
-            int len = sb.Length - offset;
+        while (offset < text.Length) {
+            int len = text.Length - offset;
             int space = this.buffer.Length - this.pending;
             if (len > space) { len = space; }
-            NativeMemory.Copy((nint)this.buffer + (nint)this.pending, sb.BufferPtr() + (nint)offset, (long)len);
+            Buffer.CopyString(text, offset, this.buffer, this.pending, len);
             this.pending = this.pending + len;
             // 单元格或字符串越过边界时，尾部留给下一块，避免为几十字节单独压缩。
             if (this.pending == this.buffer.Length) {

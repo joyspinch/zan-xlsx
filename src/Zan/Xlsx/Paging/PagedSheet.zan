@@ -171,7 +171,7 @@ public class PagedSheet : PivotInput, IDisposable {
         page.used = 0;
         long entry = this.directory[id];
         int size = page.offsets.Length * 8;
-        if (entry == 0L) { NativeMemory.Fill((nint)page.offsets, 0, size); }
+        if (entry == 0L) { for (int i = 0; i < page.offsets.Length; i++) { page.offsets[i] = 0L; } }
         else { this.ReadAt(entry - 1L, (nint)page.offsets, size); }
         page.id = id;
         return page;

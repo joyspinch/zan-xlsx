@@ -119,7 +119,8 @@ internal class XlsxStringStore {
         this.pageBytes = 0;
         if (this.blockSize + trailer <= PageSize) {
             XlsxStringStore.ReadAt(this.text, this.blockStart, (nint)this.page, this.blockSize + trailer);
-            NativeMemory.Copy((nint)this.ends, (nint)this.page + this.blockSize, trailer);
+            int count = trailer / 4;
+            for (int i = 0; i < count; i++) { this.ends[i] = BitConverter.ToInt32(this.page, this.blockSize + i * 4); }
             this.pageBytes = this.blockSize;
         } else {
             XlsxStringStore.ReadAt(this.text, limit - trailer, (nint)this.ends, trailer);
