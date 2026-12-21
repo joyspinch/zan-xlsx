@@ -1314,7 +1314,7 @@ public partial class XlsxWriter {
         int[] finalIds = new int[doc.SheetCount];
         int maxUsed = 0;
         List<int> usedKeys = new List<int>();
-        foreach (int k in usedIds.Keys) { usedKeys.Add(k); }
+        foreach (int k in usedIds) { usedKeys.Add(k); }
         for (int i = 0; i < usedKeys.Count; i = i + 1) {
             if (usedKeys[i] > maxUsed) { maxUsed = usedKeys[i]; }
         }
