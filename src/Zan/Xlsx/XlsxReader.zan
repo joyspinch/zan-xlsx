@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Zan.IO.Compression;
 using System.Text;
 using Zan.Xml;
@@ -55,6 +56,40 @@ public class XlsxReader {
         this.package = null;
     }
 
+    // 一跳静态读取门面：自动挂载 wb.sourcePackage 供 XlsxWriter.WriteBytes/WriteFile 保真往返。
+    public static Workbook LoadBytes(byte[] data) {
+        string err = "";
+        return XlsxReader.LoadBytes(data, out err);
+    }
+
+    public static Workbook LoadBytes(byte[] data, out string error) {
+        XlsxReader r = new XlsxReader();
+        Workbook wb = r.Load(data);
+        error = r.error;
+        return wb;
+    }
+
+    public static Workbook LoadFile(string path) {
+        string err = "";
+        return XlsxReader.LoadFile(path, out err);
+    }
+
+    public static Workbook LoadFile(string path, out string error) {
+        error = "";
+        if (path == null || path == "" || !File.Exists(path)) {
+            error = "io: 文件不存在";
+            return null;
+        }
+        byte[] data = null;
+        try {
+            data = File.ReadAllBytes(path);
+        } catch (Exception ex) {
+            error = "io: " + ex.Message;
+            return null;
+        }
+        return XlsxReader.LoadBytes(data, out error);
+    }
+
     // 读入。失败返回 null（判空后取 error）。成功后检查 warnings 看降级项。
     public Workbook Load(byte[] data) {
         return this.LoadWithPassword(data, null);
@@ -88,6 +123,7 @@ public class XlsxReader {
         Workbook result = null;
         try {
             result = this.ReadPackage(input);
+            if (result != null) { result.sourcePackage = this.package; }
             return result;
         } finally {
             if (result == null) { this.package = null; }

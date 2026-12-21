@@ -94,6 +94,37 @@ public partial class XlsxWriter {
         return true;
     }
 
+    // 一跳静态写出门面：自动复用 doc.sourcePackage 保真透传未知部件，原子落盘交由 OfficeFileSave。
+    public static byte[] WriteBytes(Workbook doc) {
+        string err = "";
+        return XlsxWriter.WriteBytes(doc, out err);
+    }
+
+    public static byte[] WriteBytes(Workbook doc, out string error) {
+        XlsxWriter w = new XlsxWriter();
+        if (doc != null && doc.sourcePackage != null) {
+            w.package = doc.sourcePackage as XlsxPackage;
+        }
+        byte[] bytes = w.Save(doc);
+        error = w.error;
+        return bytes;
+    }
+
+    public static bool WriteFile(Workbook doc, string path) {
+        string err = "";
+        return XlsxWriter.WriteFile(doc, path, out err);
+    }
+
+    public static bool WriteFile(Workbook doc, string path, out string error) {
+        XlsxWriter w = new XlsxWriter();
+        if (doc != null && doc.sourcePackage != null) {
+            w.package = doc.sourcePackage as XlsxPackage;
+        }
+        bool ok = w.SaveFile(doc, path, null);
+        error = w.error;
+        return ok;
+    }
+
     // 写出。失败返回 null（判空后取 error）。
     public byte[] Save(Workbook doc) {
         if (!this.Prepare(doc)) { return null; }
