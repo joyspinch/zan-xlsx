@@ -29,13 +29,13 @@ public partial class XlsxWriter {
     // null = 纯模型重建（既有行为，字节形不变）。
     public XlsxPackage package;
 
-    // sharedStrings 全局合并：全局串表 + 富文本标志 + 全局索引 + 每表（按表序）textId/单元格重映射。
+    // sharedStrings 全局合并：全局串表 + 富文本标志 + 全局索引 + 每表（按表序）密集 textId 数组/单元格重映射。
     private List<string> ssList;
     private List<bool> ssIsRaw;
     private long ssReferences;
     private Dictionary<string, int> ssIndex;
     private Dictionary<string, int> ssRichIndex;
-    private List<Dictionary<int, int>> ssRemap;
+    private List<int[]> ssRemap;
     private List<Dictionary<long, int>> ssCellRemap;
     // styles.xml 的去重构建表（Dictionary O(1) 查重，消除样式规模 O(S^2) 退化）。
     private Dictionary<string, int> fontKeyMap;
@@ -187,11 +187,11 @@ public partial class XlsxWriter {
 
     private bool SaveWorkbook(Workbook doc, XlsxArchive entries) {
         // 1) sharedStrings 全局合并（按表序）。
-        this.ssList = new List<string>();
-        this.ssIsRaw = new List<bool>();
+        this.ssList = new List<string>(64);
+        this.ssIsRaw = new List<bool>(64);
         this.ssIndex = new Dictionary<string, int>();
-        this.ssRemap = new List<Dictionary<int, int>>();
-        this.ssCellRemap = new List<Dictionary<long, int>>();
+        this.ssRemap = new List<int[]>(doc.SheetCount);
+        this.ssCellRemap = new List<Dictionary<long, int>>(doc.SheetCount);
         for (int i = 0; i < doc.SheetCount; i = i + 1) {
             this.CollectSheetStrings(doc.SheetAt(i));
         }
@@ -543,10 +543,12 @@ public partial class XlsxWriter {
     private void WriteSharedStrings(XlsxArchive entries, string name) {
         entries.BeginXml(name);
         bool streaming = entries.IsStreaming();
-        StringBuilder sb = new StringBuilder();
+        int estCap = 256 + this.ssList.Count * 48;
+        if (streaming && estCap > XlsxArchive.ChunkSize + 4096) { estCap = XlsxArchive.ChunkSize + 4096; }
+        StringBuilder sb = new StringBuilder(estCap);
         sb.Append(XlsxWriter.Head());
-        sb.Append("<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"" +
-            this.ssReferences.ToString() + "\" uniqueCount=\"" + this.ssList.Count.ToString() + "\">");
+        sb.Append("<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"")
+            .Append(this.ssReferences).Append("\" uniqueCount=\"").Append(this.ssList.Count).Append("\">");
         for (int i = 0; i < this.ssList.Count; i = i + 1) {
             sb.Append("<si>");
             if (this.ssIsRaw != null && i < this.ssIsRaw.Count && this.ssIsRaw[i]) {
@@ -563,7 +565,9 @@ public partial class XlsxWriter {
 
     // 单表部件（纯模型重建形；无包上下文/原部件不可解析时走这条）。
     private StringBuilder SheetXml(Workbook doc, Sheet sheet, int sheetOrder, string drawingRid, List<string> linkRids, List<string> tableRids, XlsxArchive entries) {
-        StringBuilder sb = new StringBuilder();
+        int estCap = 1024 + (sheet != null ? sheet.rows.Count * 256 : 0);
+        if (entries != null && entries.IsStreaming() && estCap > XlsxArchive.ChunkSize + 4096) { estCap = XlsxArchive.ChunkSize + 4096; }
+        StringBuilder sb = new StringBuilder(estCap);
         sb.Append(XlsxWriter.Head());
         sb.Append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"");
         bool hasHlRid = XlsxWriter.HasNonEmptyString(linkRids);
@@ -716,8 +720,10 @@ public partial class XlsxWriter {
         List<int> rowKeys = new List<int>(sheet.rows.Count);
         foreach (int rk in sheet.rows) { rowKeys.Add(rk); }
         XlsxWriter.SortInts(rowKeys);
-        List<int> cellKeys = new List<int>();
-        Dictionary<int, string> columnNames = new Dictionary<int, string>();
+        List<int> cellKeys = new List<int>(32);
+        string[] colNames256 = XlsxWriter.EnsureColNames256();
+        Dictionary<int, string> columnNames = null;
+        byte[] numScratch = new byte[40];
         sb.Append("<sheetData>");
         for (int i = 0; i < rowKeys.Count; i = i + 1) {
             Row row = null;
@@ -725,14 +731,16 @@ public partial class XlsxWriter {
             bool hasAttrs = row.customHeight || row.hidden || row.styleId != 0 || row.outlineLevel > 0 || row.collapsed;
             bool hasCells = row.CellCount > 0;
             if (!hasAttrs && !hasCells) { continue; }
-            sb.Append("<row r=\"" + (row.index + 1).ToString() + "\"");
+            sb.Append("<row r=\"").Append(row.index + 1).Append("\"");
             if (row.customHeight && row.height > 0.0) {
-                sb.Append(" ht=\"" + NumText.Encode(row.height) + "\" customHeight=\"1\"");
+                if (!NumText.TryAppend(sb, row.height, " ht=\"", "\" customHeight=\"1\"", numScratch)) {
+                    sb.Append(" ht=\"\" customHeight=\"1\"");
+                }
             }
-            if (row.outlineLevel > 0 && row.outlineLevel <= 7) { sb.Append(" outlineLevel=\"" + row.outlineLevel.ToString() + "\""); }
+            if (row.outlineLevel > 0 && row.outlineLevel <= 7) { sb.Append(" outlineLevel=\"").Append(row.outlineLevel).Append("\""); }
             if (row.collapsed) { sb.Append(" collapsed=\"1\""); }
             if (row.hidden) { sb.Append(" hidden=\"1\""); }
-            if (row.styleId != 0) { sb.Append(" s=\"" + row.styleId.ToString() + "\" customFormat=\"1\""); }
+            if (row.styleId != 0) { sb.Append(" s=\"").Append(row.styleId).Append("\" customFormat=\"1\""); }
             if (extraRowAttrs != null) {
                 string extra = "";
                 if (extraRowAttrs.TryGetValue(row.index, out extra)) { sb.Append(extra); }
@@ -746,9 +754,20 @@ public partial class XlsxWriter {
             row.CopyColumnIndexes(cellKeys);
             XlsxWriter.SortInts(cellKeys);
             for (int k = 0; k < cellKeys.Count; k = k + 1) {
+                int colIdx = cellKeys[k];
                 Cell c = null;
-                if (!row.TryGetCell(cellKeys[k], out c)) { continue; }
-                this.WriteCell(sb, sheet, sheetOrder, row.index, cellKeys[k], c, columnNames);
+                if (!row.TryGetCell(colIdx, out c)) { continue; }
+                string colName = "";
+                if (colIdx >= 0 && colIdx < 256) {
+                    colName = colNames256[colIdx];
+                } else {
+                    if (columnNames == null) { columnNames = new Dictionary<int, string>(); }
+                    if (!columnNames.TryGetValue(colIdx, out colName)) {
+                        colName = A1.ColumnName(colIdx);
+                        columnNames.Add(colIdx, colName);
+                    }
+                }
+                this.WriteCellFast(sb, sheet, sheetOrder, row.index, colIdx, colName, c, numScratch);
                 if (entries != null && sb.Length >= XlsxArchive.ChunkSize) { entries.FlushXml(sb); }
             }
             sb.Append("</row>");

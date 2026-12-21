@@ -266,41 +266,67 @@ public partial class XlsxWriter {
         return XlsxWriter.RankIn(XlsxWriter.WorkbookOrder(), localName);
     }
 
+    private static string[] s_colNames256;
+
+    internal static string[] EnsureColNames256() {
+        string[] tab = XlsxWriter.s_colNames256;
+        if (tab != null) { return tab; }
+        tab = new string[256];
+        for (int i = 0; i < 256; i = i + 1) {
+            tab[i] = A1.ColumnName(i);
+        }
+        XlsxWriter.s_colNames256 = tab;
+        return tab;
+    }
+
     // 单元格：<c r s t>[<f/><v/>]</c>。样式/公式/值全空跳过（稀疏纪律）。
     private void WriteCell(StringBuilder sb, Sheet sheet, int sheetOrder, int row, int col, Cell c, Dictionary<int, string> columnNames) {
-        bool hasValue = c.kind != CellValueKind.Blank;
-        if (!hasValue && c.styleId == 0 && c.formula == null) { return; }
         string column = "";
-        if (!columnNames.TryGetValue(col, out column)) {
+        if (col >= 0 && col < 256) {
+            column = XlsxWriter.EnsureColNames256()[col];
+        } else if (!columnNames.TryGetValue(col, out column)) {
             column = A1.ColumnName(col);
             columnNames.Add(col, column);
         }
+        byte[] numScratch = new byte[40];
+        this.WriteCellFast(sb, sheet, sheetOrder, row, col, column, c, numScratch);
+    }
+
+    internal void WriteCellFast(StringBuilder sb, Sheet sheet, int sheetOrder, int row, int col, string column, Cell c, byte[] numScratch) {
+        bool hasValue = c.kind != CellValueKind.Blank;
+        if (!hasValue && c.styleId == 0 && c.formula == null) { return; }
         sb.Append("<c r=\"").Append(column).Append(row + 1).Append("\"");
-        if (c.styleId != 0) { sb.Append(" s=\"" + c.styleId.ToString() + "\""); }
+        if (c.styleId != 0) { sb.Append(" s=\"").Append(c.styleId).Append("\""); }
         // 公式单元格：t 按缓存值种类落在 <c> 上；动态数组溢出源落 t="array" ref="..."。
         if (c.formula != null) {
-            sb.Append(this.CachedKindAttr(sheet, sheetOrder, c));
+            if (c.kind == CellValueKind.Text) { sb.Append(" t=\"str\""); }
+            else if (c.kind == CellValueKind.Bool) { sb.Append(" t=\"b\""); }
+            else if (c.kind == CellValueKind.Error) { sb.Append(" t=\"e\""); }
+            bool isSpillOrigin = false;
             RangeRef sr = RangeRef.Cell(0, 0);
-            bool isSpillOrigin = sheet != null && sheet.TryGetSpillRange(row, col, out sr)
-                && sr.minRow == row && sr.minCol == col && sr.Area() > 1;
-            if (isSpillOrigin) {
-                sb.Append("><f t=\"array\" ref=\"" + A1.RangeName(sr) + "\">" + XlsxWriter.EscText(c.formula) + "</f>");
-            } else {
-                sb.Append("><f>" + XlsxWriter.EscText(c.formula) + "</f>");
+            if (sheet != null && sheet.spillRanges != null && sheet.spillRanges.Count > 0) {
+                isSpillOrigin = sheet.TryGetSpillRange(row, col, out sr)
+                    && sr.minRow == row && sr.minCol == col && sr.Area() > 1;
             }
-            this.WriteCachedValue(sb, sheet, sheetOrder, c);
+            if (isSpillOrigin) {
+                sb.Append("><f t=\"array\" ref=\"").Append(A1.RangeName(sr)).Append("\">");
+                OoxmlPackage.AppendEscapedXmlText(sb, c.formula, 0);
+                sb.Append("</f>");
+            } else {
+                sb.Append("><f>");
+                OoxmlPackage.AppendEscapedXmlText(sb, c.formula, 0);
+                sb.Append("</f>");
+            }
+            this.WriteCachedValueFast(sb, sheet, c, numScratch);
             sb.Append("</c>");
             return;
         }
         if (!hasValue) { sb.Append("/>"); return; }
         if (c.kind == CellValueKind.Number) {
-            string num = "";
-            if (!NumText.TryEncode(c.number, out num)) {
+            if (!NumText.TryAppend(sb, c.number, "><v>", "</v></c>", numScratch)) {
                 this.warnings.Add("write: 数字不可表达（NaN/Inf）" + A1.CellName(row, col));
                 sb.Append("/>");
-                return;
             }
-            sb.Append("><v>" + num + "</v></c>");
             return;
         }
         if (c.kind == CellValueKind.Text) {
@@ -315,11 +341,13 @@ public partial class XlsxWriter {
             return;
         }
         if (c.kind == CellValueKind.Bool) {
-            sb.Append(" t=\"b\"><v>" + (c.flag ? "1" : "0") + "</v></c>");
+            sb.Append(c.flag ? " t=\"b\"><v>1</v></c>" : " t=\"b\"><v>0</v></c>");
             return;
         }
         // Error。
-        sb.Append(" t=\"e\"><v>" + XlsxWriter.EscText(CellErrorText.Display(c.err)) + "</v></c>");
+        sb.Append(" t=\"e\"><v>");
+        OoxmlPackage.AppendEscapedXmlText(sb, CellErrorText.Display(c.err), 0);
+        sb.Append("</v></c>");
     }
 
     // 公式单元格 <c> 上的 t 属性（按缓存值种类；Number 缺省 n 不落属性）。
@@ -331,68 +359,84 @@ public partial class XlsxWriter {
     }
 
     // 公式单元格的缓存 <v>。
-    private void WriteCachedValue(StringBuilder sb, Sheet sheet, int sheetOrder, Cell c) {
+    private void WriteCachedValueFast(StringBuilder sb, Sheet sheet, Cell c, byte[] numScratch) {
         if (c.kind == CellValueKind.Blank) { return; }
         if (c.kind == CellValueKind.Number) {
-            string num = "";
-            if (!NumText.TryEncode(c.number, out num)) { return; }
-            sb.Append("<v>" + num + "</v>");
+            NumText.TryAppend(sb, c.number, "<v>", "</v>", numScratch);
             return;
         }
         if (c.kind == CellValueKind.Text) {
             string text = sheet.strings.Get(c.textId);
-            sb.Append("<v>" + XlsxWriter.EscText(text) + "</v>");
+            sb.Append("<v>");
+            OoxmlPackage.AppendEscapedXmlText(sb, text, 0);
+            sb.Append("</v>");
             return;
         }
         if (c.kind == CellValueKind.Bool) {
-            sb.Append("<v>" + (c.flag ? "1" : "0") + "</v>");
+            sb.Append(c.flag ? "<v>1</v>" : "<v>0</v>");
             return;
         }
-        sb.Append("<v>" + XlsxWriter.EscText(CellErrorText.Display(c.err)) + "</v>");
+        sb.Append("<v>");
+        OoxmlPackage.AppendEscapedXmlText(sb, CellErrorText.Display(c.err), 0);
+        sb.Append("</v>");
     }
 
     // ---- sharedStrings 合并 ----
 
     private void CollectSheetStrings(Sheet sheet) {
-        Dictionary<int, int> remap = new Dictionary<int, int>();
-        Dictionary<long, int> cellRemap = new Dictionary<long, int>();
-        this.ssRemap.Add(remap);
-        this.ssCellRemap.Add(cellRemap);
-        if (sheet == null) { return; }
+        if (sheet == null) {
+            this.ssRemap.Add(new int[0]);
+            this.ssCellRemap.Add(null);
+            return;
+        }
+        int poolCount = sheet.strings != null ? sheet.strings.Count : 0;
+        int[] remap = new int[poolCount];
+        for (int i = 0; i < poolCount; i = i + 1) {
+            remap[i] = 0 - 1;
+        }
         bool hasRaw = sheet.richTextRaw != null && sheet.richTextRaw.Count > 0 && sheet.richTextPlain != null;
         bool hasRuns = sheet.richTextRuns != null && sheet.richTextRuns.Count > 0;
-        List<int> colKeys = new List<int>();
-        foreach (int rk in sheet.rows) {
+        Dictionary<long, int> cellRemap = (hasRaw || hasRuns) ? new Dictionary<long, int>() : null;
+        this.ssRemap.Add(remap);
+        this.ssCellRemap.Add(cellRemap);
+        List<int> colKeys = new List<int>(32);
+        foreach (int rkRow in sheet.rows) {
             Row row = null;
-            if (!sheet.rows.TryGetValue(rk, out row) || row == null) { continue; }
+            if (!sheet.rows.TryGetValue(rkRow, out row) || row == null) { continue; }
             row.CopyColumnIndexes(colKeys);
             for (int k = 0; k < colKeys.Count; k = k + 1) {
                 Cell c = null;
                 if (!row.TryGetCell(colKeys[k], out c)) { continue; }
                 if (c.formula != null || c.kind != CellValueKind.Text || c.textId < 0) { continue; }
-                // 同一个 textId 可同时用于普通文本和多种富文本，先按坐标处理例外。
-                long rk = Sheet.RichKey(row.index, colKeys[k]);
-                if (hasRaw) {
-                    string rRaw = "";
-                    string rPlain = "";
-                    if (sheet.richTextRaw.TryGetValue(rk, out rRaw) && rRaw != null && rRaw.Length > 0 &&
-                        sheet.richTextPlain.TryGetValue(rk, out rPlain) && rPlain == sheet.strings.Get(c.textId)) {
-                        int rgid = this.InternGlobalRich(rRaw);
-                        cellRemap[rk] = rgid;
-                        continue;
+                if (hasRaw || hasRuns) {
+                    // 同一个 textId 可同时用于普通文本和多种富文本，先按坐标处理例外。
+                    long rk = Sheet.RichKey(row.index, colKeys[k]);
+                    if (hasRaw) {
+                        string rRaw = "";
+                        string rPlain = "";
+                        if (sheet.richTextRaw.TryGetValue(rk, out rRaw) && rRaw != null && rRaw.Length > 0 &&
+                            sheet.richTextPlain.TryGetValue(rk, out rPlain) && rPlain == sheet.strings.Get(c.textId)) {
+                            int rgid = this.InternGlobalRich(rRaw);
+                            cellRemap[rk] = rgid;
+                            continue;
+                        }
+                    }
+                    List<CellRichRun> runs = hasRuns ? sheet.GetCellRichRuns(row.index, colKeys[k]) : null;
+                    if (runs != null && runs.Count > 0) {
+                        string rXml = XlsxWriter.SerializeRichRunsXml(runs);
+                        if (rXml.Length > 0) {
+                            int rgid2 = this.InternGlobalRich(rXml);
+                            cellRemap[rk] = rgid2;
+                            continue;
+                        }
                     }
                 }
-                List<CellRichRun> runs = hasRuns ? sheet.GetCellRichRuns(row.index, colKeys[k]) : null;
-                if (runs != null && runs.Count > 0) {
-                    string rXml = XlsxWriter.SerializeRichRunsXml(runs);
-                    if (rXml.Length > 0) {
-                        int rgid2 = this.InternGlobalRich(rXml);
-                        cellRemap[rk] = rgid2;
-                        continue;
-                    }
+                if (c.textId >= poolCount) {
+                    this.InternGlobal(sheet.strings.Get(c.textId));
+                    continue;
                 }
-                if (!remap.ContainsKey(c.textId)) {
-                    remap.Add(c.textId, this.InternGlobal(sheet.strings.Get(c.textId)));
+                if (remap[c.textId] < 0) {
+                    remap[c.textId] = this.InternGlobal(sheet.strings.Get(c.textId));
                 }
             }
         }
@@ -460,21 +504,21 @@ public partial class XlsxWriter {
     private int CellStringId(int sheetOrder, int row, int col, int textId) {
         if (this.ssCellRemap != null && sheetOrder >= 0 && sheetOrder < this.ssCellRemap.Count) {
             Dictionary<long, int> cr = this.ssCellRemap[sheetOrder];
-            if (cr.Count == 0) { return this.GlobalStringId(sheetOrder, textId); }
-            long rk = Sheet.RichKey(row, col);
-            int rgid = 0 - 1;
-            if (cr.TryGetValue(rk, out rgid)) { return rgid; }
+            if (cr != null && cr.Count > 0) {
+                long rk = Sheet.RichKey(row, col);
+                int rgid = 0 - 1;
+                if (cr.TryGetValue(rk, out rgid)) { return rgid; }
+            }
         }
         return this.GlobalStringId(sheetOrder, textId);
     }
 
-    // textId → 全局 sharedStrings id（remap 按 sheetOrder 寻址）。
+    // textId → 全局 sharedStrings id（remap 按 sheetOrder 密集数组 O(1) 寻址）。
     private int GlobalStringId(int sheetOrder, int textId) {
         if (sheetOrder < 0 || sheetOrder >= this.ssRemap.Count) { return 0 - 1; }
-        Dictionary<int, int> remap = this.ssRemap[sheetOrder];
-        int gid = 0 - 1;
-        if (remap.TryGetValue(textId, out gid)) { return gid; }
-        return 0 - 1;
+        int[] remap = this.ssRemap[sheetOrder];
+        if (remap == null || textId < 0 || textId >= remap.Length) { return 0 - 1; }
+        return remap[textId];
     }
 
     // ---- styles.xml ----
