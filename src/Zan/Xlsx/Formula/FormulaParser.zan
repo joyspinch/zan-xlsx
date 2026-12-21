@@ -100,24 +100,10 @@ public class FormulaParser {
             if (outp.Count >= FormulaParser.MaxTokenCount) { return null; }
             int c = s[i];
             if (c == 32 || c == 9 || c == 10 || c == 13) { i = i + 1; continue; }   // 空白
-            // 单引号表名（'' 转义）——仅表前缀位置合法，词法层收下由文法层校验。
-            if (c == 39) {                                                          // '\''
-                StringBuilder qb = new StringBuilder();
-                i = i + 1;
-                bool qclosed = false;
-                while (i < s.Length) {
-                    int q = s[i];
-                    if (q == 39) {
-                        if (i + 1 < s.Length && s[i + 1] == 39) { qb.Append("'"); i = i + 2; continue; }
-                        qclosed = true;
-                        i = i + 1;
-                        break;
-                    }
-                    qb.Append(s.Substring(i, 1));
-                    i = i + 1;
-                }
-                if (!qclosed) { return null; }
-                outp.Add(new FToken("qword", qb.ToString()));
+            if (c == 39 || c == 34) {
+                string qval = "";
+                if (!FormulaParser.TryScanQuoted(s, ref i, c, out qval)) { return null; }
+                outp.Add(new FToken(c == 39 ? "qword" : "str", qval));
                 continue;
             }
             // 错误字面量或溢出引用后缀 '#'。
@@ -130,26 +116,6 @@ public class FormulaParser {
                 }
                 outp.Add(new FToken("op", "#"));
                 i = i + 1;
-                continue;
-            }
-            // 字符串字面量（"" 转义）。
-            if (c == 34) {                                                          // '"'
-                StringBuilder sb = new StringBuilder();
-                i = i + 1;
-                bool closed = false;
-                while (i < s.Length) {
-                    int q = s[i];
-                    if (q == 34) {
-                        if (i + 1 < s.Length && s[i + 1] == 34) { sb.Append("\""); i = i + 2; continue; }
-                        closed = true;
-                        i = i + 1;
-                        break;
-                    }
-                    sb.Append(s.Substring(i, 1));
-                    i = i + 1;
-                }
-                if (!closed) { return null; }
-                outp.Add(new FToken("str", sb.ToString()));
                 continue;
             }
             // 数字（digits[.digits][(e|E)[+-]digits] 或 .digits）。
@@ -228,11 +194,9 @@ public class FormulaParser {
                     continue;
                 }
             }
-            // 单字运算符/标点（含 Excel 365 隐式交集 '@' = 64）。
-            if (c == 43 || c == 45 || c == 42 || c == 47 || c == 94 || c == 37 || c == 38 ||
-                c == 61 || c == 60 || c == 62 || c == 40 || c == 41 || c == 44 || c == 58 || c == 33 ||
-                c == 123 || c == 125 || c == 59 || c == 64) {
-                outp.Add(new FToken("op", s.Substring(i, 1)));
+            string singleOp = FormulaParser.SingleCharOp(c);
+            if (singleOp != null) {
+                outp.Add(new FToken("op", singleOp));
                 i = i + 1;
                 continue;
             }
@@ -776,21 +740,78 @@ public class FormulaParser {
         }
     }
 
+    private static bool TryScanQuoted(string s, ref int pos, int quote, out string val) {
+        val = "";
+        int n = s.Length;
+        int i = pos + 1;
+        int segStart = i;
+        StringBuilder sb = null;
+        string qStr = quote == 39 ? "'" : "\"";
+        while (i < n) {
+            if (s[i] == quote) {
+                if (i + 1 < n && s[i + 1] == quote) {
+                    if (sb == null) { sb = new StringBuilder(); }
+                    if (i > segStart) { sb.Append(new StringView((nint)s + (nint)segStart, i - segStart)); }
+                    sb.Append(qStr);
+                    i = i + 2;
+                    segStart = i;
+                    continue;
+                }
+                if (sb == null) {
+                    val = s.Substring(segStart, i - segStart);
+                } else {
+                    if (i > segStart) { sb.Append(new StringView((nint)s + (nint)segStart, i - segStart)); }
+                    val = sb.ToString();
+                }
+                pos = i + 1;
+                return true;
+            }
+            i = i + 1;
+        }
+        pos = i;
+        return false;
+    }
+
+    private static string SingleCharOp(int c) {
+        if (c == 43) { return "+"; }
+        if (c == 45) { return "-"; }
+        if (c == 42) { return "*"; }
+        if (c == 47) { return "/"; }
+        if (c == 94) { return "^"; }
+        if (c == 37) { return "%"; }
+        if (c == 38) { return "&"; }
+        if (c == 61) { return "="; }
+        if (c == 60) { return "<"; }
+        if (c == 62) { return ">"; }
+        if (c == 40) { return "("; }
+        if (c == 41) { return ")"; }
+        if (c == 44) { return ","; }
+        if (c == 58) { return ":"; }
+        if (c == 33) { return "!"; }
+        if (c == 123) { return "{"; }
+        if (c == 125) { return "}"; }
+        if (c == 59) { return ";"; }
+        if (c == 64) { return "@"; }
+        return null;
+    }
+
     private static string UnwrapStructName(string s) {
         if (s == null) { return ""; }
         string t = s.Trim();
         if (t.Length >= 2 && t[0] == 91 && t[t.Length - 1] == 93) {
             t = t.Substring(1, t.Length - 2).Trim();
         }
-        StringBuilder sb = new StringBuilder();
+        if (t.IndexOf("'") < 0) { return t; }
+        StringBuilder sb = new StringBuilder(t.Length);
+        int segStart = 0;
         for (int i = 0; i < t.Length; i = i + 1) {
             if (t[i] == 39 && i + 1 < t.Length) {
+                if (i > segStart) { sb.Append(new StringView((nint)t + (nint)segStart, i - segStart)); }
                 i = i + 1;
-                sb.Append(t.Substring(i, 1));
-                continue;
+                segStart = i;
             }
-            sb.Append(t.Substring(i, 1));
         }
+        if (segStart < t.Length) { sb.Append(new StringView((nint)t + (nint)segStart, t.Length - segStart)); }
         return sb.ToString();
     }
 

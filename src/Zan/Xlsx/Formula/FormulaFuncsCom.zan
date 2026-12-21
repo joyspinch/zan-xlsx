@@ -748,20 +748,29 @@ public static partial class FormulaFuncsCom {
         if (val < 0L || radix < 2 || radix > 36 || minLen < 0 || minLen > 255) {
             return FormulaValue.Er(CellError.Num, "");
         }
-        string digits = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-        string s = "";
+        return FormulaValue.Txt(FormulaFuncsCom.FormatUnsignedRadix(val, radix, minLen));
+    }
+
+    private static string FormatUnsignedRadix(long val, int radix, int minPlaces) {
+        byte[] buf = new byte[264];
+        int wp = 264;
         if (val == 0L) {
-            s = "0";
+            wp = wp - 1;
+            buf[wp] = (byte)48;
         } else {
             long cur = val;
             while (cur > 0L) {
                 int rem = (int)(cur % (long)radix);
-                s = digits.Substring(rem, 1) + s;
+                wp = wp - 1;
+                buf[wp] = (byte)(rem < 10 ? (48 + rem) : (55 + rem));
                 cur = cur / (long)radix;
             }
         }
-        while (s.Length < minLen) { s = "0" + s; }
-        return FormulaValue.Txt(s);
+        while (264 - wp < minPlaces && wp > 0) {
+            wp = wp - 1;
+            buf[wp] = (byte)48;
+        }
+        return buf.ToStr(wp, 264 - wp);
     }
 
     private static FormulaValue FnDecimal(List<FormulaValue> a, FormulaEval.Ctx ctx) {
@@ -935,25 +944,8 @@ public static partial class FormulaFuncsCom {
     }
 
     private static string FormatSignedBase(long val, int radix, int minPlaces, int bits) {
-        long masked = val;
-        if (val < 0L) {
-            masked = (1L << bits) + val;
-        }
-        string digits = "0123456789ABCDEF";
-        string s = "";
-        if (masked == 0L) {
-            s = "0";
-        } else {
-            long cur = masked;
-            while (cur > 0L) {
-                s = digits.Substring((int)(cur % (long)radix), 1) + s;
-                cur = cur / (long)radix;
-            }
-        }
-        if (val >= 0L) {
-            while (s.Length < minPlaces) { s = "0" + s; }
-        }
-        return s;
+        long masked = val < 0L ? ((1L << bits) + val) : val;
+        return FormulaFuncsCom.FormatUnsignedRadix(masked, radix, val >= 0L ? minPlaces : 0);
     }
 
     private static FormulaValue FnBin2Dec(List<FormulaValue> a, FormulaEval.Ctx ctx) {

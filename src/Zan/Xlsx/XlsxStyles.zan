@@ -195,13 +195,17 @@ public class XlsxStyles {
     // Argb → xlsx rgb 属性值（8 位 ARGB 大写；None 给 ""，调用方跳过该属性）。
     public static string ColorText(Argb c) {
         if (c.IsNone()) { return ""; }
-        return "FF" + XlsxStyles.Hex2(c.R()) + XlsxStyles.Hex2(c.G()) + XlsxStyles.Hex2(c.B());
+        return "FF" + c.ToRgbHex6();
     }
 
     // 两位大写十六进制。
     public static string Hex2(int v) {
-        string digits = "0123456789ABCDEF";
-        return digits.Substring((v >> 4) & 15, 1) + digits.Substring(v & 15, 1);
+        byte[] buf = new byte[2];
+        int hi = (v >> 4) & 15;
+        int lo = v & 15;
+        buf[0] = (byte)(hi < 10 ? (48 + hi) : (55 + hi));
+        buf[1] = (byte)(lo < 10 ? (48 + lo) : (55 + lo));
+        return buf.ToStr(0, 2);
     }
 
     // ---- 内建索引色板（ECMA-376 §18.8.27，64 槽；0..7 与 8..15 互为镜像） ----

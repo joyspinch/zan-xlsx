@@ -647,8 +647,9 @@ public partial class XlsxWriter {
 
     // cols（extraAttrs: 列下标 → 原文件该列上我们未建模的属性串，含前导空格）。
     private string ColsXml(Sheet sheet, Dictionary<int, string> extraAttrs) {
-        List<int> colKeys = XlsxWriter.CopyKeys(sheet.cols.Keys);
-        if (colKeys.Count == 0) { return ""; }
+        if (sheet.cols.Count == 0) { return ""; }
+        List<int> colKeys = new List<int>(sheet.cols.Count);
+        foreach (int ck in sheet.cols) { colKeys.Add(ck); }
         XlsxWriter.SortInts(colKeys);
         StringBuilder sb = new StringBuilder();
         sb.Append("<cols>");
@@ -681,11 +682,9 @@ public partial class XlsxWriter {
     }
 
     private void AppendSheetData(StringBuilder sb, Sheet sheet, int sheetOrder, Dictionary<int, string> extraRowAttrs, XlsxArchive entries) {
-        List<int> rowKeys = sheet.rows.Keys;
-        if (!XlsxWriter.IsSorted(rowKeys)) {
-            rowKeys = XlsxWriter.CopyKeys(rowKeys);
-            XlsxWriter.SortInts(rowKeys);
-        }
+        List<int> rowKeys = new List<int>(sheet.rows.Count);
+        foreach (int rk in sheet.rows) { rowKeys.Add(rk); }
+        XlsxWriter.SortInts(rowKeys);
         List<int> cellKeys = new List<int>();
         Dictionary<int, string> columnNames = new Dictionary<int, string>();
         sb.Append("<sheetData>");

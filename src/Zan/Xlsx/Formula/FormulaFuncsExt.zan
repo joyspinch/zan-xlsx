@@ -595,10 +595,9 @@ public partial class FormulaFuncsExt {
                     int smr = sh.maxRow;
                     int smc = sh.maxCol;
                     if (sh.spillRanges != null && sh.spillRanges.Count > 0) {
-                        List<long> srKeys = sh.spillRanges.Keys;
-                        for (int si = 0; si < srKeys.Count; si = si + 1) {
+                        foreach (long sk in sh.spillRanges) {
                             RangeRef srVal = RangeRef.Cell(0, 0);
-                            if (sh.spillRanges.TryGetValue(srKeys[si], out srVal)) {
+                            if (sh.spillRanges.TryGetValue(sk, out srVal)) {
                                 RangeRef sr = srVal.Normalized();
                                 if (sr.maxRow > smr) { smr = sr.maxRow; }
                                 if (sr.maxCol > smc) { smc = sr.maxCol; }

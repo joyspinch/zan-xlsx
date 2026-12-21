@@ -690,7 +690,7 @@ public static class FormulaRegex {
                     continue;
                 }
             }
-            sb.Append(repl.Substring(i, 1));
+            sb.Append(new StringView((nint)repl + (nint)i, 1));
             i = i + 1;
         }
         return sb.ToString();

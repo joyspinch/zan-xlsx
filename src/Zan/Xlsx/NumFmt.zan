@@ -178,17 +178,27 @@ public class NumFmt {
         bool neg = v < 0;
         long x = neg ? (0 - v) : v;
         string digits = x.ToString();
-        if (!thousands || digits.Length <= 3) {
-            return (neg ? "-" : "") + digits;
+        int n = digits.Length;
+        if (!thousands || n <= 3) {
+            return neg ? ("-" + digits) : digits;
         }
-        string grouped = "";
-        int count = 0;
-        for (int i = digits.Length - 1; i >= 0; i = i - 1) {
-            grouped = digits.Substring(i, 1) + grouped;
-            count = count + 1;
-            if (count % 3 == 0 && i > 0) { grouped = "," + grouped; }
+        int commas = (n - 1) / 3;
+        int outLen = n + commas + (neg ? 1 : 0);
+        byte[] buf = new byte[outLen];
+        int wp = outLen;
+        int group = 0;
+        for (int i = n - 1; i >= 0; i = i - 1) {
+            wp = wp - 1;
+            buf[wp] = (byte)(digits[i] & 255);
+            group = group + 1;
+            if (group == 3 && i > 0) {
+                wp = wp - 1;
+                buf[wp] = (byte)44;
+                group = 0;
+            }
         }
-        return (neg ? "-" : "") + grouped;
+        if (neg) { buf[0] = (byte)45; }
+        return buf.ToStr(0, outLen);
     }
 
     // 序列值 → "yyyy-mm-dd hh:mm:ss"（尾部零点时间略去；日期呈现的基准形）。
@@ -254,7 +264,7 @@ public class NumFmt {
             }
             // 反斜杠转义下一字符。
             if (c == 92 && i + 1 < code.Length) {             // '\\'
-                sb.Append(code.Substring(i + 1, 1));
+                sb.Append(new StringView((nint)code + (nint)(i + 1), 1));
                 i = i + 2;
                 continue;
             }
@@ -290,18 +300,19 @@ public class NumFmt {
                 continue;
             }
             // AM/PM 记号（大写匹配）。
-            if (c == 65 && i + 4 < code.Length && code.Substring(i, 5) == "AM/PM") {
+            if (c == 65 && i + 4 < code.Length && Buffer.SequenceEqual(code, i, "AM/PM", 0, 5)) {
                 sb.Append(pmMode ? "PM" : "AM");
                 i = i + 5;
                 prevTimeToken = true;
                 continue;
             }
-            if (c == 97 && i + 4 < code.Length) {             // 'a'
-                string low = code.Substring(i, 5);
-                if (low == "am/pm") { sb.Append(pmMode ? "PM" : "AM"); i = i + 5; continue; }
+            if (c == 97 && i + 4 < code.Length && Buffer.SequenceEqual(code, i, "am/pm", 0, 5)) {
+                sb.Append(pmMode ? "PM" : "AM");
+                i = i + 5;
+                continue;
             }
             // 其余字符原样（/ - : . , 空格等）。
-            sb.Append(code.Substring(i, 1));
+            sb.Append(new StringView((nint)code + (nint)i, 1));
             i = i + 1;
         }
         return sb.ToString();

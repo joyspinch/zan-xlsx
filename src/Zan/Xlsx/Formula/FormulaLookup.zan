@@ -492,10 +492,9 @@ public class FormulaLookup {
         int sumMaxR = sumSheet != null ? sumSheet.maxRow : (0 - 1);
         int sumMaxC = sumSheet != null ? sumSheet.maxCol : (0 - 1);
         if (sumSheet != null && sumSheet.spillRanges != null && sumSheet.spillRanges.Count > 0) {
-            List<long> srKeys = sumSheet.spillRanges.Keys;
-            for (int si = 0; si < srKeys.Count; si = si + 1) {
+            foreach (long sk in sumSheet.spillRanges) {
                 RangeRef srVal = RangeRef.Cell(0, 0);
-                if (sumSheet.spillRanges.TryGetValue(srKeys[si], out srVal)) {
+                if (sumSheet.spillRanges.TryGetValue(sk, out srVal)) {
                     RangeRef sr = srVal.Normalized();
                     if (sr.maxRow > sumMaxR) { sumMaxR = sr.maxRow; }
                     if (sr.maxCol > sumMaxC) { sumMaxC = sr.maxCol; }
@@ -590,7 +589,7 @@ public class FormulaLookup {
             op = text.Substring(0, 2);
             rest = text.Substring(2);
         } else if (text.Length >= 1 && (text[0] == 62 || text[0] == 60 || text[0] == 61)) {   // > < =
-            op = text.Substring(0, 1);
+            op = text[0] == 62 ? ">" : (text[0] == 60 ? "<" : "=");
             rest = text.Substring(1);
             if (text[0] == 61) { explicitEq = true; }
         }

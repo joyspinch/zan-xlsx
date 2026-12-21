@@ -428,10 +428,9 @@ public class XlsxReader {
 
     // 按 type 找第一条关系。
     private XlsxRel FindRelByType(Dictionary<string, XlsxRel> rels, string typeTail) {
-        List<string> keys = rels.Keys;
-        for (int i = 0; i < keys.Count; i = i + 1) {
+        foreach (string k in rels) {
             XlsxRel rel = null;
-            if (rels.TryGetValue(keys[i], out rel) && rel.type == typeTail) { return rel; }
+            if (rels.TryGetValue(k, out rel) && rel != null && rel.type == typeTail) { return rel; }
         }
         return null;
     }
@@ -1525,27 +1524,7 @@ public class XlsxReader {
     }
 
     private static bool TryParseLong(string s, out long value) {
-        value = 0;
-        if (s == null) { return false; }
-        string t = s.Trim();
-        if (t.Length == 0) { return false; }
-        int i = 0;
-        bool neg = false;
-        if (t[0] == 45) { neg = true; i = 1; }
-        else if (t[0] == 43) { i = 1; }
-        if (i >= t.Length) { return false; }
-        long v = 0;
-        int digits = 0;
-        while (i < t.Length) {
-            int c = t[i];
-            if (c < 48 || c > 57) { return false; }
-            v = v * 10 + (long)(c - 48);
-            i = i + 1;
-            digits = digits + 1;
-            if (digits > 18) { return false; }
-        }
-        value = neg ? (0 - v) : v;
-        return true;
+        return OoxmlPackage.TryParseLong(s == null ? null : s.Trim(), out value);
     }
 
     private void ParseDrawingPicture(XmlNode anc, XmlNode picNode,

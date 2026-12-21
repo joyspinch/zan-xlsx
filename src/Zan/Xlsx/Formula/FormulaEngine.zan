@@ -142,13 +142,10 @@ public class FormulaEngine {
             Sheet sheet = this.doc.SheetAt(i);
             if (sheet == null) { continue; }
             this.knownSheets.Add(sheet.id);
-            List<int> rowKeys = new List<int>();
-            List<int> rks = sheet.rows.Keys;
-            for (int r = 0; r < rks.Count; r = r + 1) { rowKeys.Add(rks[r]); }
             List<int> colKeys = new List<int>();
-            for (int r = 0; r < rowKeys.Count; r = r + 1) {
+            foreach (int rk in sheet.rows) {
                 Row row = null;
-                if (!sheet.rows.TryGetValue(rowKeys[r], out row)) { continue; }
+                if (!sheet.rows.TryGetValue(rk, out row) || row == null) { continue; }
                 row.CopyColumnIndexes(colKeys);
                 for (int c = 0; c < colKeys.Count; c = c + 1) {
                     Cell cell = null;
@@ -163,9 +160,8 @@ public class FormulaEngine {
         for (int i = 0; i < this.doc.SheetCount; i = i + 1) {
             Sheet sheet = this.doc.SheetAt(i);
             if (sheet == null || sheet.spillRanges == null || sheet.spillRanges.Count == 0) { continue; }
-            List<long> origins = new List<long>();
-            List<long> keys = sheet.spillRanges.Keys;
-            for (int oi = 0; oi < keys.Count; oi = oi + 1) { origins.Add(keys[oi]); }
+            List<long> origins = new List<long>(sheet.spillRanges.Count);
+            foreach (long sk in sheet.spillRanges) { origins.Add(sk); }
             for (int oi = 0; oi < origins.Count; oi = oi + 1) {
                 long rcKey = origins[oi];
                 int oRow = Sheet.UnpackCellRow(rcKey);
@@ -496,9 +492,8 @@ public class FormulaEngine {
         this.lookupCache.Clear();
         this.sortedRowsCache.Clear();
         this.nameAstCache.Clear();
-        List<long> all = new List<long>();
-        List<long> keys = this.asts.Keys;
-        for (int i = 0; i < keys.Count; i = i + 1) { all.Add(keys[i]); }
+        List<long> all = new List<long>(this.asts.Count);
+        foreach (long ak in this.asts) { all.Add(ak); }
         this.activeDirtyScope = null;
         for (int i = 0; i < all.Count; i = i + 1) {
             this.ComputeRoot(all[i], null);
@@ -564,22 +559,17 @@ public class FormulaEngine {
             queue.Add(FormulaEngine.PackKey(sheetId, oRow, oCol));
         }
         if (sheet.spillRanges != null && sheet.spillRanges.Count > 0) {
-            List<long> sKeys = sheet.spillRanges.Keys;
-            for (int si = 0; si < sKeys.Count; si = si + 1) {
+            foreach (long sk in sheet.spillRanges) {
                 RangeRef sr = RangeRef.Cell(0, 0);
-                if (sheet.spillRanges.TryGetValue(sKeys[si], out sr)) {
+                if (sheet.spillRanges.TryGetValue(sk, out sr)) {
                     if (row >= sr.minRow && row <= sr.maxRow && col >= sr.minCol && col <= sr.maxCol) {
-                        int sRow = Sheet.UnpackCellRow(sKeys[si]);
-                        int sCol = Sheet.UnpackCellCol(sKeys[si]);
-                        queue.Add(FormulaEngine.PackKey(sheetId, sRow, sCol));
+                        queue.Add(FormulaEngine.PackKey(sheetId, Sheet.UnpackCellRow(sk), Sheet.UnpackCellCol(sk)));
                     }
                 }
             }
         }
         if (this.blockedSpills != null && this.blockedSpills.Count > 0) {
-            List<long> bKeys = this.blockedSpills.Keys;
-            for (int bi = 0; bi < bKeys.Count; bi = bi + 1) {
-                long bk = bKeys[bi];
+            foreach (long bk in this.blockedSpills) {
                 if (FormulaEngine.UnpackSheet(bk) != sheetId) { continue; }
                 RangeRef br;
                 if (this.blockedSpills.TryGetValue(bk, out br)) {
@@ -843,9 +833,7 @@ public class FormulaEngine {
     // 唤醒目标溢出区覆盖 (sheetId, row, col) 的受阻动态数组公式（用于上游溢出收缩/清除时联动解阻）。
     private void EnqueueBlockedSpillsAt(int sheetId, int row, int col, long excludeKey) {
         if (this.blockedSpills == null || this.blockedSpills.Count == 0) { return; }
-        List<long> bKeys = this.blockedSpills.Keys;
-        for (int bi = 0; bi < bKeys.Count; bi = bi + 1) {
-            long bk = bKeys[bi];
+        foreach (long bk in this.blockedSpills) {
             if (bk == excludeKey || FormulaEngine.UnpackSheet(bk) != sheetId) { continue; }
             RangeRef br = RangeRef.Cell(0, 0);
             if (this.blockedSpills.TryGetValue(bk, out br)) {

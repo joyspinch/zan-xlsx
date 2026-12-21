@@ -75,9 +75,7 @@ public class FormulaEval {
             for (int i = 0; i < this.localScopes.Count; i = i + 1) {
                 Dictionary<string, FormulaValue> sc = this.localScopes[i];
                 if (sc == null) { continue; }
-                List<string> ks = sc.Keys;
-                for (int j = 0; j < ks.Count; j = j + 1) {
-                    string k = ks[j];
+                foreach (string k in sc) {
                     FormulaValue v = null;
                     if (sc.TryGetValue(k, out v)) {
                         snap[k] = v;
@@ -464,9 +462,7 @@ public class FormulaEval {
         }
         Dictionary<string, FormulaValue> frame = new Dictionary<string, FormulaValue>();
         if (lam.lambdaClosure != null) {
-            List<string> cks = lam.lambdaClosure.Keys;
-            for (int i = 0; i < cks.Count; i = i + 1) {
-                string ck = cks[i];
+            foreach (string ck in lam.lambdaClosure) {
                 FormulaValue cv = null;
                 if (lam.lambdaClosure.TryGetValue(ck, out cv)) {
                     frame[ck] = cv;
@@ -1099,13 +1095,12 @@ public class FormulaEval {
         int c1 = range.range.maxCol > maxCol ? maxCol : range.range.maxCol;
         if (r0 > r1 || c0 > c1) { return true; }
         if (sheet.spillRanges != null && sheet.spillRanges.Count > 0) {
-            List<long> sKeys = sheet.spillRanges.Keys;
-            for (int si = 0; si < sKeys.Count; si = si + 1) {
+            foreach (long sk in sheet.spillRanges) {
                 RangeRef sr = RangeRef.Cell(0, 0);
-                if (sheet.spillRanges.TryGetValue(sKeys[si], out sr)) {
+                if (sheet.spillRanges.TryGetValue(sk, out sr)) {
                     if (sr.maxRow >= r0 && sr.minRow <= r1 && sr.maxCol >= c0 && sr.minCol <= c1) {
-                        int oRow = Sheet.UnpackCellRow(sKeys[si]);
-                        int oCol = Sheet.UnpackCellCol(sKeys[si]);
+                        int oRow = Sheet.UnpackCellRow(sk);
+                        int oCol = Sheet.UnpackCellCol(sk);
                         if (oRow < r0 || oRow > r1 || oCol < c0 || oCol > c1) {
                             ctx.readCell(range.rangeSheetId, oRow, oCol);
                         }
@@ -1127,9 +1122,8 @@ public class FormulaEval {
         List<int> sortedAll = null;
         if (ctx != null && ctx.sortedRowsCache != null) {
             if (!ctx.sortedRowsCache.TryGetValue(range.rangeSheetId, out sortedAll) || sortedAll == null) {
-                sortedAll = new List<int>();
-                List<int> rawKeys = sheet.rows.Keys;
-                for (int i = 0; i < rawKeys.Count; i = i + 1) { sortedAll.Add(rawKeys[i]); }
+                sortedAll = new List<int>(sheet.rows.Count);
+                foreach (int rk in sheet.rows) { sortedAll.Add(rk); }
                 if (sortedAll.Count > 1) { FormulaEval.SortInts(sortedAll, 0, sortedAll.Count - 1); }
                 ctx.sortedRowsCache[range.rangeSheetId] = sortedAll;
             }
@@ -1150,9 +1144,7 @@ public class FormulaEval {
             return true;
         }
         List<int> rowKeys = new List<int>();
-        List<int> allRows = sheet.rows.Keys;
-        for (int i = 0; i < allRows.Count; i = i + 1) {
-            int rk = allRows[i];
+        foreach (int rk in sheet.rows) {
             if (rk >= r0 && rk <= r1) { rowKeys.Add(rk); }
         }
         if (rowKeys.Count > 1) { FormulaEval.SortInts(rowKeys, 0, rowKeys.Count - 1); }
@@ -1175,9 +1167,8 @@ public class FormulaEval {
         if (ctx != null && ctx.sortedRowsCache != null) {
             List<int> sortedAll = null;
             if (!ctx.sortedRowsCache.TryGetValue(sheet.id, out sortedAll) || sortedAll == null) {
-                sortedAll = new List<int>();
-                List<int> rawKeys = sheet.rows.Keys;
-                for (int i = 0; i < rawKeys.Count; i = i + 1) { sortedAll.Add(rawKeys[i]); }
+                sortedAll = new List<int>(sheet.rows.Count);
+                foreach (int rk in sheet.rows) { sortedAll.Add(rk); }
                 if (sortedAll.Count > 1) { FormulaEval.SortInts(sortedAll, 0, sortedAll.Count - 1); }
                 ctx.sortedRowsCache[sheet.id] = sortedAll;
             }
@@ -1194,9 +1185,7 @@ public class FormulaEval {
             }
             return rowKeys;
         }
-        List<int> allRows = sheet.rows.Keys;
-        for (int i = 0; i < allRows.Count; i = i + 1) {
-            int rk = allRows[i];
+        foreach (int rk in sheet.rows) {
             if (rk >= r0 && rk <= r1) { rowKeys.Add(rk); }
         }
         if (rowKeys.Count > 1) { FormulaEval.SortInts(rowKeys, 0, rowKeys.Count - 1); }

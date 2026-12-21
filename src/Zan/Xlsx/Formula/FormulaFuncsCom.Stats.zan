@@ -1145,9 +1145,7 @@ public static partial class FormulaFuncsCom {
             int dow = FormulaFuncsCom.IsoDowMon1(s + fullWeeks * 7 + r) - 1;
             if (!off[dow]) { count = count + 1; }
         }
-        List<int> hKeys = hols.Keys;
-        for (int hi = 0; hi < hKeys.Count; hi = hi + 1) {
-            int hd = hKeys[hi];
+        foreach (int hd in hols) {
             if (hd >= s && hd <= e) {
                 int dow = FormulaFuncsCom.IsoDowMon1(hd) - 1;
                 if (!off[dow]) { count = count - 1; }
