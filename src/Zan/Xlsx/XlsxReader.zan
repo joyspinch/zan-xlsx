@@ -530,8 +530,23 @@ public class XlsxReader {
         }
     }
 
+    private static bool MatchTapeLocal(string src, int off, int len, string want) {
+        int wl = want.Length;
+        if (len == wl) {
+            return wl == 0 || Buffer.SequenceEqual(src, off, want, 0, wl);
+        }
+        if (len > wl && (src[off + len - wl - 1] & 255) == 58) {
+            return wl == 0 || Buffer.SequenceEqual(src, off + len - wl, want, 0, wl);
+        }
+        return false;
+    }
+
     internal static bool IsElement(XmlDoc doc, int slot, string name) {
-        return doc.KindAt(slot) == 0 && (doc.NameEquals(slot, name) || XmlNode.MatchesLocal(doc.NameAt(slot), name));
+        if (slot < 0 || slot >= doc.slotCount || doc.slots[slot].Kind != 0) { return false; }
+        int no = doc.slots[slot].NameOff;
+        int nl = doc.slots[slot].NameLen;
+        if (no < 0) { return false; }
+        return XlsxReader.MatchTapeLocal(doc.src, no, nl, name);
     }
 
     private void ReadStringItems(XmlDoc doc) {
@@ -962,59 +977,192 @@ public class XlsxReader {
     private List<long> pendingSpillKeys;
     private List<RangeRef> pendingSpillRanges;
 
+    private static bool TryParseNonNegIntSlice(string s, int off, int len, out int val) {
+        val = 0;
+        if (len <= 0 || len > 9) { return false; }
+        int acc = 0;
+        int end = off + len;
+        for (int i = off; i < end; i = i + 1) {
+            int d = (s[i] & 255) - 48;
+            if (d < 0 || d > 9) { return false; }
+            acc = acc * 10 + d;
+        }
+        val = acc;
+        return true;
+    }
+
+    private static bool TryParseA1ColSlice(string s, int off, int len, out int colOut) {
+        colOut = -1;
+        if (len < 2 || len > 12) { return false; }
+        int i = off;
+        int end = off + len;
+        if ((s[i] & 255) == 36) {
+            i = i + 1;
+            if (i >= end) { return false; }
+        }
+        int colAcc = 0;
+        int letters = 0;
+        while (i < end) {
+            int c = s[i] & 255;
+            int idx = -1;
+            if (c >= 65 && c <= 90) { idx = c - 64; }
+            else if (c >= 97 && c <= 122) { idx = c - 96; }
+            if (idx < 0) { break; }
+            letters = letters + 1;
+            if (letters > 3) { return false; }
+            colAcc = colAcc * 26 + idx;
+            i = i + 1;
+        }
+        if (letters == 0 || colAcc < 1 || colAcc > Sheet.MaxCols) { return false; }
+        if (i < end && (s[i] & 255) == 36) { i = i + 1; }
+        if (i >= end) { return false; }
+        int firstDigit = (s[i] & 255) - 48;
+        if (firstDigit < 1 || firstDigit > 9) { return false; }
+        int rowAcc = firstDigit;
+        i = i + 1;
+        while (i < end) {
+            int d = (s[i] & 255) - 48;
+            if (d < 0 || d > 9) { return false; }
+            if (rowAcc > 200000000) { return false; }
+            rowAcc = rowAcc * 10 + d;
+            i = i + 1;
+        }
+        if (rowAcc < 1 || rowAcc > Sheet.MaxRows) { return false; }
+        colOut = colAcc - 1;
+        return true;
+    }
+
+    private static double ExactPow10Of(int k) {
+        if (k <= 4) {
+            if (k == 1) { return 10.0; }
+            if (k == 2) { return 100.0; }
+            if (k == 3) { return 1000.0; }
+            return 10000.0;
+        }
+        if (k <= 8) {
+            if (k == 5) { return 100000.0; }
+            if (k == 6) { return 1000000.0; }
+            if (k == 7) { return 10000000.0; }
+            return 100000000.0;
+        }
+        if (k <= 15) {
+            if (k == 9) { return 1000000000.0; }
+            if (k == 10) { return 10000000000.0; }
+            if (k == 11) { return 100000000000.0; }
+            if (k == 12) { return 1000000000000.0; }
+            if (k == 13) { return 10000000000000.0; }
+            if (k == 14) { return 100000000000000.0; }
+            return 1000000000000000.0;
+        }
+        if (k == 16) { return 1e16; }
+        if (k == 17) { return 1e17; }
+        if (k == 18) { return 1e18; }
+        if (k == 19) { return 1e19; }
+        if (k == 20) { return 1e20; }
+        if (k == 21) { return 1e21; }
+        return 1e22;
+    }
+
+    // Clinger 精确双精度快路径：<=15 位有效十进制数字且小数位 <=22 时，单次 IEEE-754 硬件除法保证 0-ULP 逐位等同 strtod。
+    private static bool TryParseExactDoubleSlice(string s, int off, int len, out double val) {
+        val = 0.0;
+        if (len <= 0 || len > 24) { return false; }
+        int i = off;
+        int end = off + len;
+        bool neg = false;
+        int c0 = s[i] & 255;
+        if (c0 == 45) { neg = true; i = i + 1; }
+        else if (c0 == 43) { i = i + 1; }
+        if (i >= end) { return false; }
+        long mant = 0L;
+        int sigDigits = 0;
+        int fracDigits = 0;
+        bool seenDot = false;
+        bool seenDigit = false;
+        for (; i < end; i = i + 1) {
+            int ch = s[i] & 255;
+            if (ch >= 48 && ch <= 57) {
+                int d = ch - 48;
+                seenDigit = true;
+                if (mant != 0L || d != 0) {
+                    sigDigits = sigDigits + 1;
+                    if (sigDigits > 15) { return false; }
+                    mant = mant * 10L + (long)d;
+                }
+                if (seenDot) {
+                    fracDigits = fracDigits + 1;
+                    if (fracDigits > 22) { return false; }
+                }
+            } else if (ch == 46 && !seenDot) {
+                seenDot = true;
+            } else {
+                return false;
+            }
+        }
+        if (!seenDigit) { return false; }
+        double dVal = (double)mant;
+        if (fracDigits > 0 && mant != 0L) {
+            dVal = dVal / XlsxReader.ExactPow10Of(fracDigits);
+        }
+        val = neg ? -dVal : dVal;
+        return true;
+    }
+
     private void ParseSheetData(XmlDoc doc, int el, Sheet sheet) {
         if (el < 0) { this.warnings.Add("worksheet: 缺少 <sheetData>"); return; }
         this.pendingSpillKeys = new List<long>();
         this.pendingSpillRanges = new List<RangeRef>();
-        // 每行独立物化，处理完即可释放。缺失行号按 row 元素序号回退，忽略缩进和注释。
+        string src = doc.src;
         int ordinal = 0;
         for (int slot = doc.FirstChild(el); slot >= 0; slot = doc.NextSibling(slot)) {
             if (!XlsxReader.IsElement(doc, slot, "row")) { continue; }
             ordinal = ordinal + 1;
-            XmlNode rowEl = doc.NodeAt(slot);
-            if (rowEl == null) { continue; }
-            int rowIdx = 0;
-            string rText = rowEl.AttrOr("r", "");
-            if (!NumText.TryParseInt(rText, out rowIdx) || rowIdx < 1) {
-                rowIdx = ordinal;
-            } else if (rowIdx > Sheet.MaxRows) {
-                this.warnings.Add("row: 行号越界 " + rText);
-                continue;
-            }
-            int row = rowIdx - 1;
-            double ht = 0.0;
-            bool hasHt = NumText.TryParse(rowEl.AttrOr("ht", ""), out ht);
-            bool customHt = XlsxStyles.FlagOf(rowEl, "customHeight");
-            if (hasHt && customHt && ht > 0.0) { sheet.SetRowHeightCore(row, ht); }
-            if (XlsxStyles.FlagOf(rowEl, "hidden")) { sheet.EnsureRow(row).hidden = true; }
-            int outline = 0;
-            if (NumText.TryParseInt(rowEl.AttrOr("outlineLevel", ""), out outline) && outline > 0 && outline <= 7) {
-                sheet.EnsureRow(row).outlineLevel = outline;
-            }
-            if (XlsxStyles.FlagOf(rowEl, "collapsed")) { sheet.EnsureRow(row).collapsed = true; }
-            int rowStyleIdx = 0;
-            if (NumText.TryParseInt(rowEl.AttrOr("s", ""), out rowStyleIdx) && XlsxStyles.FlagOf(rowEl, "customFormat")) {
-                int rowStyleId = this.StyleIdOf(rowStyleIdx);
-                if (rowStyleId != 0) { sheet.EnsureRow(row).styleId = rowStyleId; }
-            }
-            // 普通单元格直接按索引读取，避免为每行构造子节点集合。
-            int runCol = 0;   // 缺 r 属性时的顺序游标
-            for (int cell = doc.FirstChild(slot); cell >= 0; cell = doc.NextSibling(cell)) {
-                if (!XlsxReader.IsElement(doc, cell, "c")) { continue; }
-                string refText = doc.AttrOrLocal(cell, "r");
-                int col = 0 - 1;
-                if (refText != null && refText.Length > 0) {
-                    int r2 = 0;
-                    int c2 = 0;
-                    if (A1.TryParseCell(refText, out r2, out c2)) { col = c2; }
+            int row = -1;
+            int rowAc = doc.slots[slot].AttrCount;
+            if (rowAc == 0) {
+                row = ordinal - 1;
+            } else if (rowAc == 1) {
+                int fa = doc.slots[slot].FirstAttr;
+                int rFast = 0;
+                if (fa >= 0 && XlsxReader.MatchTapeLocal(src, doc.attrs[fa].NameOff, doc.attrs[fa].NameLen, "r")
+                    && doc.attrs[fa].ValOff >= 0
+                    && XlsxReader.TryParseNonNegIntSlice(src, doc.attrs[fa].ValOff, doc.attrs[fa].ValLen, out rFast)
+                    && rFast >= 1 && rFast <= Sheet.MaxRows) {
+                    row = rFast - 1;
                 }
-                if (col < 0) { col = runCol; }
-                runCol = col + 1;
-                if (col >= Sheet.MaxCols) {
-                    this.warnings.Add("cell: 列号越界 " + refText);
+            }
+            if (row < 0) {
+                XmlNode rowEl = doc.NodeAt(slot);
+                if (rowEl == null) { continue; }
+                int rowIdx = 0;
+                string rText = rowEl.AttrOr("r", "");
+                if (!NumText.TryParseInt(rText, out rowIdx) || rowIdx < 1) {
+                    rowIdx = ordinal;
+                } else if (rowIdx > Sheet.MaxRows) {
+                    this.warnings.Add("row: 行号越界 " + rText);
                     continue;
                 }
-                this.ParseCell(doc, cell, sheet, row, col);
+                row = rowIdx - 1;
+                double ht = 0.0;
+                bool hasHt = NumText.TryParse(rowEl.AttrOr("ht", ""), out ht);
+                bool customHt = XlsxStyles.FlagOf(rowEl, "customHeight");
+                if (hasHt && customHt && ht > 0.0) { sheet.SetRowHeightCore(row, ht); }
+                if (XlsxStyles.FlagOf(rowEl, "hidden")) { sheet.EnsureRow(row).hidden = true; }
+                int outline = 0;
+                if (NumText.TryParseInt(rowEl.AttrOr("outlineLevel", ""), out outline) && outline > 0 && outline <= 7) {
+                    sheet.EnsureRow(row).outlineLevel = outline;
+                }
+                if (XlsxStyles.FlagOf(rowEl, "collapsed")) { sheet.EnsureRow(row).collapsed = true; }
+                int rowStyleIdx = 0;
+                if (NumText.TryParseInt(rowEl.AttrOr("s", ""), out rowStyleIdx) && XlsxStyles.FlagOf(rowEl, "customFormat")) {
+                    int rowStyleId = this.StyleIdOf(rowStyleIdx);
+                    if (rowStyleId != 0) { sheet.EnsureRow(row).styleId = rowStyleId; }
+                }
+            }
+            int runCol = 0;
+            for (int cell = doc.FirstChild(slot); cell >= 0; cell = doc.NextSibling(cell)) {
+                if (!XlsxReader.IsElement(doc, cell, "c")) { continue; }
+                this.ParseCellTape(doc, cell, sheet, row, ref runCol);
             }
         }
         if (this.pendingSharedSis != null) {
@@ -1050,52 +1198,162 @@ public class XlsxReader {
         }
     }
 
-    private void ParseCell(XmlDoc doc, int cell, Sheet sheet, int row, int col) {
-        // 样式。
+    private void ParseCellTape(XmlDoc doc, int cell, Sheet sheet, int row, ref int runCol) {
+        string src = doc.src;
+        int col = -1;
+        bool seenR = false;
         int styleIdx = 0;
-        bool hasStyle = NumText.TryParseInt(doc.AttrOrLocal(cell, "s"), out styleIdx);
+        bool hasStyle = false;
+        bool seenS = false;
+        int tKind = 0; // 0:num, 1:s, 2:b, 3:str, 4:inlineStr, 5:e, 6:d
+        bool seenT = false;
+
+        int a = doc.slots[cell].FirstAttr;
+        while (a >= 0) {
+            int ao = doc.attrs[a].NameOff;
+            int al = doc.attrs[a].NameLen;
+            int vo = doc.attrs[a].ValOff;
+            int vl = doc.attrs[a].ValLen;
+            if (!seenR && XlsxReader.MatchTapeLocal(src, ao, al, "r")) {
+                seenR = true;
+                if (vo >= 0 && vl > 0 && XlsxReader.TryParseA1ColSlice(src, vo, vl, out col)) {
+                } else {
+                    string refText = doc.AttrOrLocal(cell, "r");
+                    if (refText != null && refText.Length > 0) {
+                        int r2 = 0;
+                        int c2 = 0;
+                        if (A1.TryParseCell(refText, out r2, out c2)) { col = c2; }
+                    }
+                }
+            } else if (!seenS && XlsxReader.MatchTapeLocal(src, ao, al, "s")) {
+                seenS = true;
+                if (vo >= 0 && XlsxReader.TryParseNonNegIntSlice(src, vo, vl, out styleIdx)) {
+                    hasStyle = true;
+                } else {
+                    hasStyle = NumText.TryParseInt(doc.AttrOrLocal(cell, "s"), out styleIdx);
+                }
+            } else if (!seenT && XlsxReader.MatchTapeLocal(src, ao, al, "t")) {
+                seenT = true;
+                if (vo >= 0) {
+                    if (vl == 1) {
+                        int tc = src[vo] & 255;
+                        if (tc == 115) { tKind = 1; }
+                        else if (tc == 98) { tKind = 2; }
+                        else if (tc == 101) { tKind = 5; }
+                        else if (tc == 100) { tKind = 6; }
+                    } else if (vl == 3 && (src[vo] & 255) == 115 && (src[vo + 1] & 255) == 116 && (src[vo + 2] & 255) == 114) {
+                        tKind = 3;
+                    } else if (vl == 9 && Buffer.SequenceEqual(src, vo, "inlineStr", 0, 9)) {
+                        tKind = 4;
+                    }
+                } else {
+                    string tStr = doc.AttrOrLocal(cell, "t");
+                    if (tStr == "s") { tKind = 1; }
+                    else if (tStr == "b") { tKind = 2; }
+                    else if (tStr == "str") { tKind = 3; }
+                    else if (tStr == "inlineStr") { tKind = 4; }
+                    else if (tStr == "e") { tKind = 5; }
+                    else if (tStr == "d") { tKind = 6; }
+                }
+            }
+            a = doc.attrs[a].NextAttr;
+        }
+
+        if (col < 0) { col = runCol; }
+        runCol = col + 1;
+        if (col >= Sheet.MaxCols) {
+            this.warnings.Add("cell: 列号越界 " + doc.AttrOrLocal(cell, "r"));
+            return;
+        }
+
         if (hasStyle) {
             int styleId = this.StyleIdOf(styleIdx);
             if (styleId != 0) { sheet.SetCellStyleCore(row, col, styleId); }
         }
-        // 公式文本（先于值：SetCellValue 对非 Blank 值不动公式，次序无歧义）。
-        XmlNode fEl = doc.NodeAt(doc.ElementOrLocal(cell, "f"));
-        if (fEl != null) {
-            string fText = fEl.InnerText();
-            string fType = fEl.AttrOr("t", "");
-            if (fType == "shared") {
-                this.ParseSharedFormula(fEl, fText, sheet, row, col);
-            } else if (fText.Length > 0) {
-                if (fText[0] == 61) { fText = fText.Substring(1); }   // '='
-                sheet.SetFormulaCore(row, col, fText);
-                if (fType == "array") {
-                    string aRef = fEl.AttrOr("ref", "");
-                    if (aRef.Length > 0) {
-                        RangeRef sr = XlsxReader.ParseRange(aRef).Normalized();
-                        long srArea = (sr.minRow <= sr.maxRow && sr.minCol <= sr.maxCol)
-                            ? ((long)(sr.maxRow - sr.minRow + 1) * (long)(sr.maxCol - sr.minCol + 1)) : 0L;
-                        if (sr.minRow == row && sr.minCol == col && srArea > 1L && srArea <= (long)Sheet.MaxSpillCells) {
-                            if (this.pendingSpillKeys != null) {
-                                this.pendingSpillKeys.Add(Sheet.PackCellKey(row, col));
-                                this.pendingSpillRanges.Add(sr);
-                            } else {
-                                sheet.SetSpill(row, col, sr);
+
+        int fSlot = -1;
+        int vSlot = -1;
+        int isSlot = -1;
+        int ch = doc.slots[cell].FirstChild;
+        while (ch >= 0) {
+            if (doc.slots[ch].Kind == 0) {
+                int cno = doc.slots[ch].NameOff;
+                int cnl = doc.slots[ch].NameLen;
+                if (fSlot < 0 && XlsxReader.MatchTapeLocal(src, cno, cnl, "f")) { fSlot = ch; }
+                else if (vSlot < 0 && XlsxReader.MatchTapeLocal(src, cno, cnl, "v")) { vSlot = ch; }
+                else if (isSlot < 0 && XlsxReader.MatchTapeLocal(src, cno, cnl, "is")) { isSlot = ch; }
+            }
+            ch = doc.slots[ch].NextSibling;
+        }
+
+        if (fSlot >= 0) {
+            if (doc.slots[fSlot].AttrCount == 0) {
+                string fText = doc.InnerTextAt(fSlot);
+                if (fText.Length > 0) {
+                    if ((fText[0] & 255) == 61) { fText = fText.Substring(1); }
+                    sheet.SetFormulaCore(row, col, fText);
+                }
+            } else {
+                XmlNode fEl = doc.NodeAt(fSlot);
+                if (fEl != null) {
+                    string fText = fEl.InnerText();
+                    string fType = fEl.AttrOr("t", "");
+                    if (fType == "shared") {
+                        this.ParseSharedFormula(fEl, fText, sheet, row, col);
+                    } else if (fText.Length > 0) {
+                        if (fText[0] == 61) { fText = fText.Substring(1); }
+                        sheet.SetFormulaCore(row, col, fText);
+                        if (fType == "array") {
+                            string aRef = fEl.AttrOr("ref", "");
+                            if (aRef.Length > 0) {
+                                RangeRef sr = XlsxReader.ParseRange(aRef).Normalized();
+                                long srArea = (sr.minRow <= sr.maxRow && sr.minCol <= sr.maxCol)
+                                    ? ((long)(sr.maxRow - sr.minRow + 1) * (long)(sr.maxCol - sr.minCol + 1)) : 0L;
+                                if (sr.minRow == row && sr.minCol == col && srArea > 1L && srArea <= (long)Sheet.MaxSpillCells) {
+                                    if (this.pendingSpillKeys != null) {
+                                        this.pendingSpillKeys.Add(Sheet.PackCellKey(row, col));
+                                        this.pendingSpillRanges.Add(sr);
+                                    } else {
+                                        sheet.SetSpill(row, col, sr);
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
         }
-        // 值。
-        string t = doc.AttrOrLocal(cell, "t");
-        string vText = doc.InnerTextAt(doc.ElementOrLocal(cell, "v"));
+
+        bool hasRawSlice = false;
+        int vOff = 0;
+        int vLen = 0;
+        if (vSlot < 0) {
+            hasRawSlice = true;
+            vLen = 0;
+        } else if (doc.slots[vSlot].ChildCount == 0) {
+            hasRawSlice = true;
+            vLen = 0;
+        } else if (doc.slots[vSlot].ChildCount == 1) {
+            int vc = doc.slots[vSlot].FirstChild;
+            int vck = doc.slots[vc].Kind;
+            if ((vck == 1 || vck == 2) && doc.slots[vc].ValOff >= 0) {
+                hasRawSlice = true;
+                vOff = doc.slots[vc].ValOff;
+                vLen = doc.slots[vc].ValLen;
+            }
+        }
+
         CellValue value = null;
         string richRaw = "";
         string richPlain = "";
         List<CellRichRun> richRuns = null;
-        if (t == "s") {
-            int idx = 0 - 1;
-            if (NumText.TryParseInt(vText, out idx) && this.sharedStrings != null && idx >= 0 && idx < this.sharedStrings.Count) {
+
+        if (tKind == 1) {
+            int idx = -1;
+            bool idxOk = hasRawSlice
+                ? XlsxReader.TryParseNonNegIntSlice(src, vOff, vLen, out idx)
+                : NumText.TryParseInt(doc.InnerTextAt(vSlot), out idx);
+            if (idxOk && this.sharedStrings != null && idx >= 0 && idx < this.sharedStrings.Count) {
                 string txt = this.sharedStrings[idx];
                 RichItem item = null;
                 if (this.sharedRich != null && this.sharedRich.TryGetValue(idx, out item)) {
@@ -1108,12 +1366,37 @@ public class XlsxReader {
                 }
                 value = CellValue.Text(txt);
             } else {
-                this.warnings.Add("cell: sharedStrings 下标越界 '" + vText + "'");
+                string badV = vSlot >= 0 ? doc.InnerTextAt(vSlot) : "";
+                this.warnings.Add("cell: sharedStrings 下标越界 '" + badV + "'");
             }
-        } else if (t == "str") {
-            value = CellValue.Text(vText);
-        } else if (t == "inlineStr") {
-            XmlNode isEl = doc.NodeAt(doc.ElementOrLocal(cell, "is"));
+        } else if (tKind == 0) {
+            if (hasRawSlice && vLen == 0) {
+                return;
+            }
+            double n = 0.0;
+            if (hasRawSlice && XlsxReader.TryParseExactDoubleSlice(src, vOff, vLen, out n)) {
+                value = CellValue.Number(n);
+            } else {
+                string vText = vSlot >= 0 ? doc.InnerTextAt(vSlot) : "";
+                if (vText.Length > 0 && NumText.TryParse(vText, out n)) {
+                    value = CellValue.Number(n);
+                } else if (vText.Length > 0) {
+                    this.warnings.Add("cell: 数字文本非法 '" + vText + "'");
+                }
+            }
+        } else if (tKind == 2) {
+            bool flag;
+            if (hasRawSlice) {
+                flag = (vLen == 1 && (src[vOff] & 255) == 49) || (vLen == 4 && Buffer.SequenceEqual(src, vOff, "true", 0, 4));
+            } else {
+                string vText = doc.InnerTextAt(vSlot);
+                flag = vText == "1" || vText == "true";
+            }
+            value = CellValue.Bool(flag);
+        } else if (tKind == 3) {
+            value = CellValue.Text(vSlot >= 0 ? doc.InnerTextAt(vSlot) : "");
+        } else if (tKind == 4) {
+            XmlNode isEl = doc.NodeAt(isSlot);
             if (isEl != null) {
                 string txt = XlsxReader.RichText(isEl);
                 value = CellValue.Text(txt);
@@ -1125,12 +1408,11 @@ public class XlsxReader {
                 XlsxTheme th = this.styleReader != null ? this.styleReader.theme : null;
                 richRuns = XlsxReader.ExtractRichRuns(isEl, th, this.warnings);
             }
-        } else if (t == "b") {
-            value = CellValue.Bool(vText == "1" || vText == "true");
-        } else if (t == "e") {
+        } else if (tKind == 5) {
+            string vText = vSlot >= 0 ? doc.InnerTextAt(vSlot) : "";
             value = CellValue.Error(XlsxReader.ParseErrorText(vText), "");
-        } else if (t == "d") {
-            // OOXML ISO-8601 日期单元格（t="d"，如 2026-11-27 或 2026-11-27T12:30:00Z）→ Excel 序列号
+        } else {
+            string vText = vSlot >= 0 ? doc.InnerTextAt(vSlot) : "";
             double serial = 0.0;
             if (XlsxReader.TryParseIsoDateSerial(vText, out serial)) {
                 value = CellValue.Number(serial);
@@ -1138,15 +1420,8 @@ public class XlsxReader {
                 value = CellValue.Text(vText);
                 this.warnings.Add("cell: ISO 日期解析失败 '" + vText + "'");
             }
-        } else {
-            // "n" 或缺省：数字（空 v → 留空，样式/公式仍保留）。
-            double n = 0.0;
-            if (vText.Length > 0 && NumText.TryParse(vText, out n)) {
-                value = CellValue.Number(n);
-            } else if (vText.Length > 0) {
-                this.warnings.Add("cell: 数字文本非法 '" + vText + "'");
-            }
         }
+
         if (value != null) {
             if (sheet.IsSpillChild(row, col)) {
                 sheet.SetSpillChildValue(row, col, value);

@@ -40,6 +40,19 @@ public class FormulaFuncs {
     // 统一规范化函数名：大写并循环剥离 Excel 写出时的 _xlfn. / _xlws. 兼容前缀。
     public static string NormalizeFuncName(string name) {
         if (name == null) { return ""; }
+        int n = name.Length;
+        if (n == 0) { return ""; }
+        if ((name[0] & 255) != 95) {
+            bool cleanUpper = true;
+            for (int i = 0; i < n; i = i + 1) {
+                int c = name[i] & 255;
+                if ((c >= 97 && c <= 122) || c >= 128) {
+                    cleanUpper = false;
+                    break;
+                }
+            }
+            if (cleanUpper) { return name; }
+        }
         string key = name.ToUpper();
         bool changed = true;
         while (changed) {
@@ -90,39 +103,105 @@ public class FormulaFuncs {
         long countAll = 0;
         bool hasRangeErr = false;
         CellError rangeErrCode = CellError.None;
-
         FormulaEval.RangeVisitor visit = null;
-        visit = delegate(FormulaValue rv) {
-            if (rv == null) { return true; }
-            if (rv.kind == FValKind.Number) {
-                double n = rv.number;
-                countAll = countAll + 1;
-                if (mode != FormulaFuncs.AggCountA) {
-                    sum = sum + n;
-                    countNum = countNum + 1;
-                    if (!extSet) { minV = n; maxV = n; extSet = true; }
-                    else {
-                        if (n < minV) { minV = n; }
-                        if (n > maxV) { maxV = n; }
-                    }
-                }
-                return true;
-            }
-            if (rv.kind == FValKind.Error) {
-                if (mode == FormulaFuncs.AggCountA) { countAll = countAll + 1; return true; }
-                if (mode == FormulaFuncs.AggCount) { return true; }
-                if (!hasRangeErr) { hasRangeErr = true; rangeErrCode = rv.err; }
-                return false;
-            }
-            if (rv.kind == FValKind.Blank) { return true; }
-            if (mode == FormulaFuncs.AggCountA) { countAll = countAll + 1; }
-            return true;
-        };
 
         for (int i = 0; i < args.Count; i = i + 1) {
             FormulaValue v = args[i];
             if (v == null) { continue; }
+            if (v.kind == FValKind.Range && (v.rangeSheetIds == null || v.rangeSheetIds.Count == 0)
+                && ctx != null && ctx.doc != null && ctx.ensureCell != null) {
+                Sheet sheet = ctx.doc.GetSheet(v.rangeSheetId);
+                if (sheet == null) { continue; }
+                int maxRow = sheet.maxRow;
+                int maxCol = sheet.maxCol;
+                int r0 = v.range.minRow < 0 ? 0 : v.range.minRow;
+                int r1 = v.range.maxRow > maxRow ? maxRow : v.range.maxRow;
+                int c0 = v.range.minCol < 0 ? 0 : v.range.minCol;
+                int c1 = v.range.maxCol > maxCol ? maxCol : v.range.maxCol;
+                if (r0 > r1 || c0 > c1) { continue; }
+                if (r1 - r0 + 1 <= 64 && c1 - c0 + 1 <= 32) {
+                    int sid = v.rangeSheetId;
+                    if (sheet.spillRanges != null && sheet.spillRanges.Count > 0) {
+                        foreach (long sk in sheet.spillRanges) {
+                            RangeRef sr = RangeRef.Cell(0, 0);
+                            if (sheet.spillRanges.TryGetValue(sk, out sr)) {
+                                if (sr.maxRow >= r0 && sr.minRow <= r1 && sr.maxCol >= c0 && sr.minCol <= c1) {
+                                    int oRow = Sheet.UnpackCellRow(sk);
+                                    int oCol = Sheet.UnpackCellCol(sk);
+                                    if (oRow < r0 || oRow > r1 || oCol < c0 || oCol > c1) {
+                                        ctx.ensureCell(sid, sheet, oRow, oCol);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    bool checkSpill = sheet.spillOwners != null && sheet.spillOwners.Count > 0;
+                    for (int r = r0; r <= r1; r = r + 1) {
+                        Row row = sheet.GetRow(r);
+                        if (row == null || row.CellCount == 0) { continue; }
+                        for (int c = c0; c <= c1; c = c + 1) {
+                            Cell cell = row.GetCell(c);
+                            if (cell == null) { continue; }
+                            if (cell.formula != null || checkSpill) {
+                                ctx.ensureCell(sid, sheet, r, c);
+                                cell = row.GetCell(c);
+                                if (cell == null) { continue; }
+                            }
+                            CellValueKind ck = cell.kind;
+                            if (ck == CellValueKind.Number) {
+                                double cn = cell.number;
+                                countAll = countAll + 1;
+                                if (mode != FormulaFuncs.AggCountA) {
+                                    sum = sum + cn;
+                                    countNum = countNum + 1;
+                                    if (!extSet) { minV = cn; maxV = cn; extSet = true; }
+                                    else {
+                                        if (cn < minV) { minV = cn; }
+                                        if (cn > maxV) { maxV = cn; }
+                                    }
+                                }
+                            } else if (ck == CellValueKind.Error) {
+                                if (mode == FormulaFuncs.AggCountA) { countAll = countAll + 1; }
+                                else if (mode != FormulaFuncs.AggCount) {
+                                    return FormulaValue.Er(cell.err != CellError.None ? cell.err : CellError.Value, "区域含错误值");
+                                }
+                            } else if (ck != CellValueKind.Blank) {
+                                if (mode == FormulaFuncs.AggCountA) { countAll = countAll + 1; }
+                            }
+                        }
+                    }
+                    continue;
+                }
+            }
             if (v.kind == FValKind.Range || v.kind == FValKind.Array) {
+                if (visit == null) {
+                    visit = delegate(FormulaValue rv) {
+                        if (rv == null) { return true; }
+                        if (rv.kind == FValKind.Number) {
+                            double n = rv.number;
+                            countAll = countAll + 1;
+                            if (mode != FormulaFuncs.AggCountA) {
+                                sum = sum + n;
+                                countNum = countNum + 1;
+                                if (!extSet) { minV = n; maxV = n; extSet = true; }
+                                else {
+                                    if (n < minV) { minV = n; }
+                                    if (n > maxV) { maxV = n; }
+                                }
+                            }
+                            return true;
+                        }
+                        if (rv.kind == FValKind.Error) {
+                            if (mode == FormulaFuncs.AggCountA) { countAll = countAll + 1; return true; }
+                            if (mode == FormulaFuncs.AggCount) { return true; }
+                            if (!hasRangeErr) { hasRangeErr = true; rangeErrCode = rv.err; }
+                            return false;
+                        }
+                        if (rv.kind == FValKind.Blank) { return true; }
+                        if (mode == FormulaFuncs.AggCountA) { countAll = countAll + 1; }
+                        return true;
+                    };
+                }
                 hasRangeErr = false;
                 rangeErrCode = CellError.None;
                 FormulaEval.RangeIteratePresent(v, ctx, visit);

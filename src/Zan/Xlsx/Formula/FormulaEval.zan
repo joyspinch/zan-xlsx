@@ -13,6 +13,8 @@ namespace Zan.Xlsx.Formula;
 public class FormulaEval {
     // 单格读取委托（引擎注入：先确保前驱已算，再读模型缓存值；空格返回 Blank）。
     public delegate FormulaValue CellReader(int sheetId, int row, int col);
+    // 零分配按需拉取计算委托（仅供聚合快路径在发现未算公式或溢出子格时确保目标格就绪）。
+    public delegate void CellComputer(int sheetId, Sheet sheet, int row, int col);
     // 区域逐格访问委托（返回 false 可提前终止）。
     public delegate bool RangeVisitor(FormulaValue v);
 
@@ -23,6 +25,7 @@ public class FormulaEval {
         public int curRow;
         public int curCol;
         public CellReader readCell;
+        public CellComputer ensureCell;
         public FormulaFuncs funcs;
         public List<string> nameStack;
         public Dictionary<string, Dictionary<string, int>> lookupCache;
@@ -47,6 +50,7 @@ public class FormulaEval {
             this.curRow = 0 - 1;
             this.curCol = 0 - 1;
             this.readCell = readCell;
+            this.ensureCell = null;
             this.funcs = null;
             this.nameStack = new List<string>();
             this.lookupCache = null;
@@ -55,6 +59,36 @@ public class FormulaEval {
             this.evalDepth = 0;
             this.nameExpansions = 0;
             this.localScopes = new List<Dictionary<string, FormulaValue>>();
+        }
+
+        internal void ResetForCell(Workbook wb, int sheetId, int row, int col,
+            CellReader reader, CellComputer computer, FormulaFuncs f,
+            Dictionary<string, Dictionary<string, int>> lCache,
+            Dictionary<int, List<int>> sCache) {
+            this.doc = wb;
+            this.curSheetId = sheetId;
+            this.curRow = row;
+            this.curCol = col;
+            this.readCell = reader;
+            this.ensureCell = computer;
+            this.funcs = f;
+            this.lookupCache = lCache;
+            this.sortedRowsCache = sCache;
+            this.evalDepth = 0;
+            this.nameExpansions = 0;
+            if (this.nameStack.Count > 0) { this.nameStack.Clear(); }
+            if (this.localScopes.Count > 0) { this.localScopes.Clear(); }
+        }
+
+        internal void ReleaseCellRefs() {
+            this.doc = null;
+            this.readCell = null;
+            this.ensureCell = null;
+            this.funcs = null;
+            this.lookupCache = null;
+            this.sortedRowsCache = null;
+            if (this.nameStack.Count > 0) { this.nameStack.Clear(); }
+            if (this.localScopes.Count > 0) { this.localScopes.Clear(); }
         }
 
         public bool LookupLocal(string upperName, out FormulaValue val) {
@@ -364,9 +398,10 @@ public class FormulaEval {
                     }
                 }
             }
-            List<FormulaValue> args = new List<FormulaValue>();
-            if (node.args != null) {
-                for (int i = 0; i < node.args.Count; i = i + 1) {
+            int rawArgc = node.args != null ? node.args.Count : 0;
+            List<FormulaValue> args = new List<FormulaValue>(rawArgc);
+            if (rawArgc > 0) {
+                for (int i = 0; i < rawArgc; i = i + 1) {
                     FNode an = node.args[i];
                     FormulaValue av = null;
                     bool argWantsRef = FormulaEval.ArgWantsCellRefAsRange(upFn, i);

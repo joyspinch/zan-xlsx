@@ -24,16 +24,42 @@ public class FormulaParser {
     public string error;
 
     private List<FToken> tokens;
+    private List<FToken> tokenPool;
     private int pos;
     private int depth;
     private int nodeCount;
 
     public FormulaParser() {
         this.error = "";
-        this.tokens = null;
+        this.tokens = new List<FToken>(16);
+        this.tokenPool = new List<FToken>(16);
         this.pos = 0;
         this.depth = 0;
         this.nodeCount = 0;
+    }
+
+    private void ClearActiveTokens() {
+        int n = this.tokens.Count;
+        for (int i = 0; i < n; i = i + 1) {
+            this.tokens[i].text = "";
+        }
+        this.tokens.Clear();
+    }
+
+    private void EmitToken(string kind, string text, double num) {
+        int idx = this.tokens.Count;
+        FToken tk;
+        if (idx < this.tokenPool.Count) {
+            tk = this.tokenPool[idx];
+            tk.kind = kind;
+            tk.text = text;
+            tk.num = num;
+        } else {
+            tk = new FToken(kind, text);
+            tk.num = num;
+            if (idx < 64) { this.tokenPool.Add(tk); }
+        }
+        this.tokens.Add(tk);
     }
 
     // 解析入口。失败返回 null。
@@ -42,18 +68,27 @@ public class FormulaParser {
         if (text == null) { this.error = "公式为 null"; return null; }
         string t = text;
         if (t.Length > 0 && t[0] == 61) { t = t.Substring(1); }   // 容忍前导 '='
-        this.tokens = FormulaParser.Tokenize(t);
-        if (this.tokens == null) { this.error = "词法失败"; return null; }
+        this.ClearActiveTokens();
+        if (!this.TokenizeInto(t)) {
+            this.ClearActiveTokens();
+            this.error = "词法失败";
+            return null;
+        }
         this.pos = 0;
         this.depth = 0;
         this.nodeCount = 0;
         FNode root = this.ParseExpr();
-        if (root == null) { return null; }
+        if (root == null) {
+            this.ClearActiveTokens();
+            return null;
+        }
         if (this.pos < this.tokens.Count) {
             FToken rest = this.tokens[this.pos];
             this.error = "公式尾部有多余内容: '" + rest.text + "'";
+            this.ClearActiveTokens();
             return null;
         }
+        this.ClearActiveTokens();
         return root;
     }
 
@@ -92,84 +127,90 @@ public class FormulaParser {
     }
 
     // 词法扫描。text 里出现无法理解的字符返回 null（error 由调用方给笼统诊断）。
-    public static List<FToken> Tokenize(string s) {
-        if (s == null || s.Length > FormulaParser.MaxFormulaLength) { return null; }
-        List<FToken> outp = new List<FToken>();
+    private static string CommonWordOrSlice(string s, int off, int len) {
+        if (len == 3 && (s[off] & 255) == 83 && (s[off + 1] & 255) == 85 && (s[off + 2] & 255) == 77) { return "SUM"; }
+        if (len == 2 && (s[off] & 255) == 73 && (s[off + 1] & 255) == 70) { return "IF"; }
+        if (len == 3 && (s[off] & 255) == 77) {
+            if ((s[off + 1] & 255) == 73 && (s[off + 2] & 255) == 78) { return "MIN"; }
+            if ((s[off + 1] & 255) == 65 && (s[off + 2] & 255) == 88) { return "MAX"; }
+        }
+        if (len == 5 && Buffer.SequenceEqual(s, off, "COUNT", 0, 5)) { return "COUNT"; }
+        if (len == 7 && Buffer.SequenceEqual(s, off, "AVERAGE", 0, 7)) { return "AVERAGE"; }
+        return s.Substring(off, len);
+    }
+
+    private bool TokenizeInto(string s) {
+        if (s == null || s.Length > FormulaParser.MaxFormulaLength) { return false; }
+        int slen = s.Length;
         int i = 0;
-        while (i < s.Length) {
-            if (outp.Count >= FormulaParser.MaxTokenCount) { return null; }
-            int c = s[i];
-            if (c == 32 || c == 9 || c == 10 || c == 13) { i = i + 1; continue; }   // 空白
+        while (i < slen) {
+            if (this.tokens.Count >= FormulaParser.MaxTokenCount) { return false; }
+            int c = s[i] & 255;
+            if (c == 32 || c == 9 || c == 10 || c == 13) { i = i + 1; continue; }
             if (c == 39 || c == 34) {
                 string qval = "";
-                if (!FormulaParser.TryScanQuoted(s, ref i, c, out qval)) { return null; }
-                outp.Add(new FToken(c == 39 ? "qword" : "str", qval));
+                if (!FormulaParser.TryScanQuoted(s, ref i, c, out qval)) { return false; }
+                this.EmitToken(c == 39 ? "qword" : "str", qval, 0.0);
                 continue;
             }
-            // 错误字面量或溢出引用后缀 '#'。
-            if (c == 35) {                                                          // '#'
+            if (c == 35) {
                 string hit = FormulaParser.MatchErrorLiteral(s, i);
                 if (hit != null) {
-                    outp.Add(new FToken("err", hit));
+                    this.EmitToken("err", hit, 0.0);
                     i = i + hit.Length;
                     continue;
                 }
-                outp.Add(new FToken("op", "#"));
+                this.EmitToken("op", "#", 0.0);
                 i = i + 1;
                 continue;
             }
-            // 数字（digits[.digits][(e|E)[+-]digits] 或 .digits）。
-            if ((c >= 48 && c <= 57) || (c == 46 && i + 1 < s.Length && s[i + 1] >= 48 && s[i + 1] <= 57)) {
+            if ((c >= 48 && c <= 57) || (c == 46 && i + 1 < slen && s[i + 1] >= 48 && s[i + 1] <= 57)) {
                 int start = i;
-                while (i < s.Length && s[i] >= 48 && s[i] <= 57) { i = i + 1; }
-                if (i < s.Length && s[i] == 46) {
+                while (i < slen && s[i] >= 48 && s[i] <= 57) { i = i + 1; }
+                if (i < slen && s[i] == 46) {
                     i = i + 1;
-                    while (i < s.Length && s[i] >= 48 && s[i] <= 57) { i = i + 1; }
+                    while (i < slen && s[i] >= 48 && s[i] <= 57) { i = i + 1; }
                 }
-                if (i < s.Length && (s[i] == 101 || s[i] == 69)) {
+                if (i < slen && (s[i] == 101 || s[i] == 69)) {
                     int save = i;
                     i = i + 1;
-                    if (i < s.Length && (s[i] == 43 || s[i] == 45)) { i = i + 1; }
+                    if (i < slen && (s[i] == 43 || s[i] == 45)) { i = i + 1; }
                     int expStart = i;
-                    while (i < s.Length && s[i] >= 48 && s[i] <= 57) { i = i + 1; }
-                    if (i == expStart) { i = save; }        // e 后无数字 → e 不属于数字
+                    while (i < slen && s[i] >= 48 && s[i] <= 57) { i = i + 1; }
+                    if (i == expStart) { i = save; }
                 }
                 string numText = s.Substring(start, i - start);
                 double v = 0.0;
-                if (!NumText.TryParse(numText, out v)) { return null; }
-                FToken tk = new FToken("num", numText);
-                tk.num = v;
-                outp.Add(tk);
+                if (!NumText.TryParse(numText, out v)) { return false; }
+                this.EmitToken("num", numText, v);
                 continue;
             }
-            // 词（字母/_/$/≥0x80 的多字节 UTF-8（中日韩表名等）开头；词内同集 + 数字/.）。
             if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 || c == 36 || c >= 128) {
                 int start2 = i;
-                while (i < s.Length) {
-                    int w = s[i];
+                while (i < slen) {
+                    int w = s[i] & 255;
                     if ((w >= 65 && w <= 90) || (w >= 97 && w <= 122) || (w >= 48 && w <= 57) || w == 95 || w == 36 || w == 46 || w >= 128) {
                         i = i + 1;
                         continue;
                     }
                     break;
                 }
-                outp.Add(new FToken("word", s.Substring(start2, i - start2)));
+                this.EmitToken("word", FormulaParser.CommonWordOrSlice(s, start2, i - start2), 0.0);
                 continue;
             }
-            // 结构化表格列引用 '[' ... ']'（支持嵌套，例如 [[#Headers],[Col]]）。
-            if (c == 91) {                                                          // '['
+            if (c == 91) {
                 int startB = i;
                 int depth = 0;
                 bool closedB = false;
-                while (i < s.Length) {
-                    int bc = s[i];
-                    if (bc == 39 && i + 1 < s.Length) {
+                while (i < slen) {
+                    int bc = s[i] & 255;
+                    if (bc == 39 && i + 1 < slen) {
                         i = i + 2;
                         continue;
                     }
                     if (bc == 91) {
                         depth = depth + 1;
-                        if (depth > FormulaParser.MaxBracketDepth) { return null; }
+                        if (depth > FormulaParser.MaxBracketDepth) { return false; }
                     }
                     else if (bc == 93) {
                         depth = depth - 1;
@@ -181,38 +222,35 @@ public class FormulaParser {
                     }
                     i = i + 1;
                 }
-                if (!closedB) { return null; }
-                outp.Add(new FToken("struct", s.Substring(startB, i - startB)));
+                if (!closedB) { return false; }
+                this.EmitToken("struct", s.Substring(startB, i - startB), 0.0);
                 continue;
             }
-            // 双字运算符。
-            if (i + 1 < s.Length) {
-                int c2 = s[i + 1];
-                if ((c == 60 && c2 == 62) || (c == 60 && c2 == 61) || (c == 62 && c2 == 61)) {
-                    outp.Add(new FToken("op", s.Substring(i, 2)));
-                    i = i + 2;
-                    continue;
-                }
+            if (i + 1 < slen) {
+                int c2 = s[i + 1] & 255;
+                if (c == 60 && c2 == 62) { this.EmitToken("op", "<>", 0.0); i = i + 2; continue; }
+                if (c == 60 && c2 == 61) { this.EmitToken("op", "<=", 0.0); i = i + 2; continue; }
+                if (c == 62 && c2 == 61) { this.EmitToken("op", ">=", 0.0); i = i + 2; continue; }
             }
             string singleOp = FormulaParser.SingleCharOp(c);
             if (singleOp != null) {
-                outp.Add(new FToken("op", singleOp));
+                this.EmitToken("op", singleOp, 0.0);
                 i = i + 1;
                 continue;
             }
-            return null;   // 未知字符（如单引号不在 sheet 前缀位置）
+            return false;
         }
-        return outp;
+        return true;
     }
 
-    // 在 s[from..] 处匹配错误字面量（最长优先）。
+    // 在 s[from..] 处匹配错误字面量（最长优先，零分配比对）。
     private static string MatchErrorLiteral(string s, int from) {
         string[] lits = FormulaParser.ErrorLiterals;
-        // "#GETTING_DATA" 最长，排前无碍（按内容精确前缀匹配）。
         for (int i = 0; i < lits.Length; i = i + 1) {
             string lit = lits[i];
-            if (from + lit.Length > s.Length) { continue; }
-            if (s.Substring(from, lit.Length) == lit) { return lit; }
+            int ll = lit.Length;
+            if (from + ll > s.Length) { continue; }
+            if (Buffer.SequenceEqual(s, from, lit, 0, ll)) { return lit; }
         }
         return null;
     }
