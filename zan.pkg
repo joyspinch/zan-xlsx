@@ -3,7 +3,7 @@ namespace_root = "Zan.Xlsx"
 version = "1.0.0"
 description = "Headless OOXML SpreadsheetML (.xlsx) reader/writer + formula engine (parser, evaluator, dependency graph, dynamic arrays, tables, pivots) over Zan.Office.Core — zero GUI dependencies"
 author = "Zan Team"
-license = "MIT"
+license = "LicenseRef-Zan-MIT-Custom"
 catalog = "Zan.Xlsx"
 capabilities = ["File"]
 
