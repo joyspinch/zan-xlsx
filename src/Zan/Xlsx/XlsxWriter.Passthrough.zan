@@ -371,13 +371,6 @@ public partial class XlsxWriter {
         sb.Append("</v></c>");
     }
 
-    // 公式单元格 <c> 上的 t 属性（按缓存值种类；Number 缺省 n 不落属性）。
-    private string CachedKindAttr(Sheet sheet, int sheetOrder, Cell c) {
-        if (c.kind == CellValueKind.Text) { return " t=\"str\""; }
-        if (c.kind == CellValueKind.Bool) { return " t=\"b\""; }
-        if (c.kind == CellValueKind.Error) { return " t=\"e\""; }
-        return "";
-    }
 
     // 公式单元格的缓存 <v>。
     private void WriteCachedValueFast(StringBuilder sb, Sheet sheet, Cell c, byte[] numScratch) {

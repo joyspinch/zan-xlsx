@@ -1046,10 +1046,6 @@ public class FormulaEval {
         return FormulaValue.Er(CellError.Value, "多格区域出现在标量运算里");
     }
 
-    // 区域内取一格。
-    private static FormulaValue RangeCell(FormulaValue range, Ctx ctx, int row, int col) {
-        return ctx.readCell(range.rangeSheetId, row, col);
-    }
 
     // 区域逐格遍历（全列/全行区域按表已用上界截断——依赖图与聚合消费同一口径；也支持 Array 与 3D 区域）。
     // 访问器返回 false 提前终止。

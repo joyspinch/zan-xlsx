@@ -484,18 +484,11 @@ public partial class XlsxWriter {
         return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>";
     }
 
-    private string WorkbookXml(Workbook doc) {
-        return this.WorkbookXmlPlan(doc, null);
-    }
 
     private string WorkbookXmlWithCaches(Workbook doc, List<int> cacheIds, List<string> cacheRids) {
         return this.WorkbookXmlPlanEx(doc, null, cacheIds, cacheRids);
     }
 
-    // 纯模型重建形；rids 非 null 时按给定关系号写 <sheet r:id>（包路径用同一套规划）。
-    private string WorkbookXmlPlan(Workbook doc, List<string> rids) {
-        return this.WorkbookXmlPlanEx(doc, rids, null, null);
-    }
 
     private string WorkbookXmlPlanEx(Workbook doc, List<string> rids, List<int> cacheIds, List<string> cacheRids) {
         StringBuilder sb = new StringBuilder();

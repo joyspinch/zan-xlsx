@@ -298,33 +298,12 @@ public class FormulaFuncs {
 
     // ---- 查找/条件函数适配（实现在 FormulaLookup） ----
 
-    private static FormulaValue FnVLookupAdapter(List<FormulaValue> a, FormulaEval.Ctx ctx) {
-        return FormulaLookup.VLookup(a, ctx);
-    }
 
-    private static FormulaValue FnHLookupAdapter(List<FormulaValue> a, FormulaEval.Ctx ctx) {
-        return FormulaLookup.HLookup(a, ctx);
-    }
 
-    private static FormulaValue FnIndexAdapter(List<FormulaValue> a, FormulaEval.Ctx ctx) {
-        return FormulaLookup.Index(a, ctx);
-    }
 
-    private static FormulaValue FnMatchAdapter(List<FormulaValue> a, FormulaEval.Ctx ctx) {
-        return FormulaLookup.Match(a, ctx);
-    }
 
-    private static FormulaValue FnCountIfAdapter(List<FormulaValue> a, FormulaEval.Ctx ctx) {
-        return FormulaLookup.CountIf(a, ctx);
-    }
 
-    private static FormulaValue FnSumIfAdapter(List<FormulaValue> a, FormulaEval.Ctx ctx) {
-        return FormulaLookup.SumIf(a, ctx);
-    }
 
-    private static FormulaValue FnAverageIfAdapter(List<FormulaValue> a, FormulaEval.Ctx ctx) {
-        return FormulaLookup.AverageIf(a, ctx);
-    }
 
     // ---- 数值/统计 ----
 

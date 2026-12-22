@@ -488,12 +488,6 @@ public class XlsxReader {
         return "";
     }
 
-    // 关系目标 → 包内路径（相对主部件所在目录）。
-    private string ResolvePath(Dictionary<string, XlsxRel> rels, string basePath, string typeTail, bool warn) {
-        XlsxRel rel = this.FindRelByType(rels, typeTail);
-        if (rel == null) { return ""; }
-        return XlsxReader.JoinPath(basePath, rel.target);
-    }
 
     // "xl/workbook.xml" + "worksheets/sheet1.xml" → "xl/worksheets/sheet1.xml"；
     // 复用 OoxmlPackage.ResolveTarget 统一抵御 ../ 越狱、反斜杠与控制字符。

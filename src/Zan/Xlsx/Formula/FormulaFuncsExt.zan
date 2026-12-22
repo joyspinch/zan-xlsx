@@ -258,13 +258,6 @@ public partial class FormulaFuncsExt {
         return 31;
     }
 
-    // 日期分量带日钳制（月内最后一天兜底——Feb 29 起始日期在平年的周年日 = Feb 28）。
-    private static double SerialFromPartsClamped(int y, int m, int d) {
-        int dim = FormulaFuncsExt.DaysInMonth(y, m);
-        if (d > dim) { d = dim; }
-        if (d < 1) { d = 1; }
-        return NumFmt.SerialFromParts(y, m, d, 0, 0, 0);
-    }
 
     // 数字收集（SUM 口径）：区域只取数字格（错误传播、文本/布尔/空格跳过）；
     // 直接参数布尔 1/0、文本严格数字解析（失败 #VALUE!）。返回 null = 成功。
