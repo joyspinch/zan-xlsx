@@ -6,7 +6,7 @@ using Zan.Office.Core;
 
 namespace Zan.Xlsx;
 
-public class XlsxPivotCacheInfo {
+internal class XlsxPivotCacheInfo {
     public int cacheId;
     public int sourceSheetId;
     public string sourceSheetName;
@@ -24,7 +24,7 @@ public class XlsxPivotCacheInfo {
     }
 }
 
-public static class XlsxPivotCodec {
+internal static class XlsxPivotCodec {
     public static string EscXmlAttr(string s) {
         return XlsxWriter.EscAttr(s);
     }

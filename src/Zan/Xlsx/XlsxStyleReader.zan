@@ -16,7 +16,7 @@ namespace Zan.Xlsx;
 //     CellStyle 只有一个 Argb fillColor，图案类型无处安放；
 //   - 渐变填充降级为停靠点均色；均记 warning；
 //   - auto 色（随平台）→ None + warning。
-public class XlsxStyleReader {
+internal class XlsxStyleReader {
     // 非致命问题（越界索引、图案降级等）——由调用方并进总 warning 列表。
     public List<string> warnings;
     // 文件 font 0 的字体名/字号（调用方回填 workbook.defaultFontName/Size）。

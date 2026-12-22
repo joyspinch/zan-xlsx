@@ -527,7 +527,7 @@ class RxMatcher {
     }
 }
 
-public static class FormulaRegex {
+internal static class FormulaRegex {
     public static void RegisterAll(FormulaFuncs f) {
         f.Register("REGEXMATCH", FnRegexMatch);
         f.Register("REGEXEXTRACT", FnRegexExtract);

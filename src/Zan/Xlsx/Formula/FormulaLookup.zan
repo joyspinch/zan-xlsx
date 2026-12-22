@@ -7,7 +7,7 @@ namespace Zan.Xlsx.Formula;
 // 查找与条件聚合函数：VLOOKUP/HLOOKUP/INDEX/MATCH/COUNTIF/SUMIF/AVERAGEIF。
 // Criteria 语义（Excel 口径）：">5"/"<=3"/"<>x" 运算符前缀；"*"/"?" 通配符（文本相等）；
 // 纯值按相等（文本不区分大小写）；空 criteria 匹配空格。
-public class FormulaLookup {
+internal class FormulaLookup {
     // ---- 区域/数组统一读取辅助（支持 Range 与 Array） ----
     private static bool IsTableLike(FormulaValue v) {
         return v != null && (v.kind == FValKind.Range || v.kind == FValKind.Array);

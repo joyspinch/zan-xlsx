@@ -9,7 +9,7 @@ namespace Zan.Xlsx.Formula;
 // Tier 1-1 商用公式函数扩充（增量注册，零破坏既有 156 函数）：
 // 覆盖三角反三角双曲/组合/进制(33)、工程位运算(15)、财务折旧与现金流(17)、
 // 统计回归与正态分布(41)、文本日期信息引用(23)，合计 129 项注册。
-public static partial class FormulaFuncsCom {
+internal static partial class FormulaFuncsCom {
     private static readonly double PiVal = 3.14159265358979323846;
     private static readonly double Ln2Val = 0.69314718055994530942;
     private static readonly double Ln10Val = 2.30258509299404568402;

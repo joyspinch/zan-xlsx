@@ -5,7 +5,7 @@ using Zan.Office.Core;
 namespace Zan.Xlsx;
 
 // ECMA-376 结构化表格（xl/tables/table*.xml）编解码器。
-public static class XlsxTableCodec {
+internal static class XlsxTableCodec {
     public static TableDef ParseTableXml(XmlNode root) {
         if (root == null || XmlNode.LocalNameOf(root.name) != "table") { return null; }
         int id = 1;

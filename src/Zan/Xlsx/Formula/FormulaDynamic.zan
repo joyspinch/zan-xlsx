@@ -8,7 +8,7 @@ namespace Zan.Xlsx.Formula;
 // Wave 11A：Excel 动态数组与现代引用函数集。
 // 包含：SEQUENCE / RANDARRAY / TRANSPOSE / UNIQUE / SORT / SORTBY / FILTER /
 // TEXTSPLIT / HSTACK / VSTACK / TOCOL / TOROW / INDIRECT / OFFSET。
-public static class FormulaDynamic {
+internal static class FormulaDynamic {
 
     public static void RegisterAll(FormulaFuncs f) {
         f.Register("SEQUENCE", FnSequence);

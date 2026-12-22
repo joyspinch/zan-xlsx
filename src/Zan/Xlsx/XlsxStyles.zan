@@ -7,7 +7,7 @@ namespace Zan.Xlsx;
 // xlsx 样式编解码的共享小件：枚举 ↔ xlsx 属性串、xlsx <color> 元素 → Argb、
 // 内建索引色板（ECMA-376 §18.8.27 indexedColors 的 64 色遗留调色板）。
 // 读取与写出两侧共用同一映射，杜绝"读进来 A 写出去变 B"的口径漂移。
-public class XlsxStyles {
+internal class XlsxStyles {
     // BorderStyle → xlsx 边框 style 属性（None 给 ""，调用方不落属性）。
     public static string BorderName(BorderStyle b) {
         if (b == BorderStyle.Thin) { return "thin"; }

@@ -22,7 +22,7 @@ namespace Zan.Xlsx;
 // 口径：主题色 accent1(4472C4) 的 "Darker 25%"（tint=-0.24997711）结果是
 // #2F5597、"Lighter 40%"（tint=+0.39997559）是 #8FAADC。若用调整后的 L 反算 S，
 // 会得到 #335693 这类偏差值（实测 2026-11-19）。
-public class XlsxTheme {
+internal class XlsxTheme {
     // 12 槽 RRGGBB（主题索引序）；"" = 该槽无色（部件缺项/解析失败）。
     public List<string> colors;
 
