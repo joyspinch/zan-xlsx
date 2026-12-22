@@ -76,40 +76,49 @@ public partial class XlsxWriter {
         return false;
     }
 
+    private static string schemaLock = "Zan.Xlsx.XlsxWriter.schemaLock";
     private static List<string> knownRowAttrs;
     private static List<string> knownColAttrs;
 
     private static List<string> KnownRowAttrs() {
-        if (XlsxWriter.knownRowAttrs == null) {
-            List<string> a = new List<string>();
-            a.Add("r");
-            a.Add("ht");
-            a.Add("customHeight");
-            a.Add("hidden");
-            a.Add("outlineLevel");
-            a.Add("collapsed");
-            a.Add("s");
-            a.Add("customFormat");
-            a.Add("spans");
-            XlsxWriter.knownRowAttrs = a;
+        List<string> cur = XlsxWriter.knownRowAttrs;
+        if (cur != null) { return cur; }
+        lock (XlsxWriter.schemaLock) {
+            if (XlsxWriter.knownRowAttrs == null) {
+                List<string> a = new List<string>(9);
+                a.Add("r");
+                a.Add("ht");
+                a.Add("customHeight");
+                a.Add("hidden");
+                a.Add("outlineLevel");
+                a.Add("collapsed");
+                a.Add("s");
+                a.Add("customFormat");
+                a.Add("spans");
+                XlsxWriter.knownRowAttrs = a;
+            }
+            return XlsxWriter.knownRowAttrs;
         }
-        return XlsxWriter.knownRowAttrs;
     }
 
     private static List<string> KnownColAttrs() {
-        if (XlsxWriter.knownColAttrs == null) {
-            List<string> a = new List<string>();
-            a.Add("min");
-            a.Add("max");
-            a.Add("width");
-            a.Add("style");
-            a.Add("hidden");
-            a.Add("bestFit");
-            a.Add("customWidth");
-            a.Add("customFormat");
-            XlsxWriter.knownColAttrs = a;
+        List<string> cur = XlsxWriter.knownColAttrs;
+        if (cur != null) { return cur; }
+        lock (XlsxWriter.schemaLock) {
+            if (XlsxWriter.knownColAttrs == null) {
+                List<string> a = new List<string>(8);
+                a.Add("min");
+                a.Add("max");
+                a.Add("width");
+                a.Add("style");
+                a.Add("hidden");
+                a.Add("bestFit");
+                a.Add("customWidth");
+                a.Add("customFormat");
+                XlsxWriter.knownColAttrs = a;
+            }
+            return XlsxWriter.knownColAttrs;
         }
-        return XlsxWriter.knownColAttrs;
     }
 
     // ---- DOM 小件 ----
@@ -183,49 +192,53 @@ public partial class XlsxWriter {
 
     // ECMA-376 CT_Worksheet 子元素序。
     private static List<string> WorksheetOrder() {
-        if (XlsxWriter.worksheetOrder == null) {
-            List<string> a = new List<string>();
-            a.Add("sheetPr");
-            a.Add("dimension");
-            a.Add("sheetViews");
-            a.Add("sheetFormatPr");
-            a.Add("cols");
-            a.Add("sheetData");
-            a.Add("sheetCalcPr");
-            a.Add("sheetProtection");
-            a.Add("protectedRanges");
-            a.Add("scenarios");
-            a.Add("autoFilter");
-            a.Add("sortState");
-            a.Add("dataConsolidate");
-            a.Add("customSheetViews");
-            a.Add("mergeCells");
-            a.Add("phoneticPr");
-            a.Add("conditionalFormatting");
-            a.Add("dataValidations");
-            a.Add("hyperlinks");
-            a.Add("printOptions");
-            a.Add("pageMargins");
-            a.Add("pageSetup");
-            a.Add("headerFooter");
-            a.Add("rowBreaks");
-            a.Add("colBreaks");
-            a.Add("customProperties");
-            a.Add("cellWatches");
-            a.Add("ignoredErrors");
-            a.Add("smartTags");
-            a.Add("drawing");
-            a.Add("legacyDrawing");
-            a.Add("legacyDrawingHF");
-            a.Add("picture");
-            a.Add("oleObjects");
-            a.Add("controls");
-            a.Add("webPublishItems");
-            a.Add("tableParts");
-            a.Add("extLst");
-            XlsxWriter.worksheetOrder = a;
+        List<string> cur = XlsxWriter.worksheetOrder;
+        if (cur != null) { return cur; }
+        lock (XlsxWriter.schemaLock) {
+            if (XlsxWriter.worksheetOrder == null) {
+                List<string> a = new List<string>(38);
+                a.Add("sheetPr");
+                a.Add("dimension");
+                a.Add("sheetViews");
+                a.Add("sheetFormatPr");
+                a.Add("cols");
+                a.Add("sheetData");
+                a.Add("sheetCalcPr");
+                a.Add("sheetProtection");
+                a.Add("protectedRanges");
+                a.Add("scenarios");
+                a.Add("autoFilter");
+                a.Add("sortState");
+                a.Add("dataConsolidate");
+                a.Add("customSheetViews");
+                a.Add("mergeCells");
+                a.Add("phoneticPr");
+                a.Add("conditionalFormatting");
+                a.Add("dataValidations");
+                a.Add("hyperlinks");
+                a.Add("printOptions");
+                a.Add("pageMargins");
+                a.Add("pageSetup");
+                a.Add("headerFooter");
+                a.Add("rowBreaks");
+                a.Add("colBreaks");
+                a.Add("customProperties");
+                a.Add("cellWatches");
+                a.Add("ignoredErrors");
+                a.Add("smartTags");
+                a.Add("drawing");
+                a.Add("legacyDrawing");
+                a.Add("legacyDrawingHF");
+                a.Add("picture");
+                a.Add("oleObjects");
+                a.Add("controls");
+                a.Add("webPublishItems");
+                a.Add("tableParts");
+                a.Add("extLst");
+                XlsxWriter.worksheetOrder = a;
+            }
+            return XlsxWriter.worksheetOrder;
         }
-        return XlsxWriter.worksheetOrder;
     }
 
     private static int WorksheetRank(string localName) {
@@ -236,30 +249,34 @@ public partial class XlsxWriter {
 
     // ECMA-376 CT_Workbook 子元素序。
     private static List<string> WorkbookOrder() {
-        if (XlsxWriter.workbookOrder == null) {
-            List<string> a = new List<string>();
-            a.Add("fileVersion");
-            a.Add("fileSharing");
-            a.Add("workbookPr");
-            a.Add("workbookProtection");
-            a.Add("bookViews");
-            a.Add("sheets");
-            a.Add("functionGroups");
-            a.Add("externalReferences");
-            a.Add("definedNames");
-            a.Add("calcPr");
-            a.Add("oleSize");
-            a.Add("customWorkbookViews");
-            a.Add("pivotCaches");
-            a.Add("smartTagPr");
-            a.Add("smartTagTypes");
-            a.Add("webPublishing");
-            a.Add("fileRecoveryPr");
-            a.Add("webPublishObjects");
-            a.Add("extLst");
-            XlsxWriter.workbookOrder = a;
+        List<string> cur = XlsxWriter.workbookOrder;
+        if (cur != null) { return cur; }
+        lock (XlsxWriter.schemaLock) {
+            if (XlsxWriter.workbookOrder == null) {
+                List<string> a = new List<string>(19);
+                a.Add("fileVersion");
+                a.Add("fileSharing");
+                a.Add("workbookPr");
+                a.Add("workbookProtection");
+                a.Add("bookViews");
+                a.Add("sheets");
+                a.Add("functionGroups");
+                a.Add("externalReferences");
+                a.Add("definedNames");
+                a.Add("calcPr");
+                a.Add("oleSize");
+                a.Add("customWorkbookViews");
+                a.Add("pivotCaches");
+                a.Add("smartTagPr");
+                a.Add("smartTagTypes");
+                a.Add("webPublishing");
+                a.Add("fileRecoveryPr");
+                a.Add("webPublishObjects");
+                a.Add("extLst");
+                XlsxWriter.workbookOrder = a;
+            }
+            return XlsxWriter.workbookOrder;
         }
-        return XlsxWriter.workbookOrder;
     }
 
     private static int WorkbookRank(string localName) {
@@ -271,12 +288,16 @@ public partial class XlsxWriter {
     internal static string[] EnsureColNames256() {
         string[] tab = XlsxWriter.s_colNames256;
         if (tab != null) { return tab; }
-        tab = new string[256];
-        for (int i = 0; i < 256; i = i + 1) {
-            tab[i] = A1.ColumnName(i);
+        lock (XlsxWriter.schemaLock) {
+            if (XlsxWriter.s_colNames256 == null) {
+                string[] built = new string[256];
+                for (int i = 0; i < 256; i = i + 1) {
+                    built[i] = A1.ColumnName(i);
+                }
+                XlsxWriter.s_colNames256 = built;
+            }
+            return XlsxWriter.s_colNames256;
         }
-        XlsxWriter.s_colNames256 = tab;
-        return tab;
     }
 
     // 单元格：<c r s t>[<f/><v/>]</c>。样式/公式/值全空跳过（稀疏纪律）。
