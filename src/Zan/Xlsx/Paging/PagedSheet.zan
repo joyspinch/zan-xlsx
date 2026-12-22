@@ -124,10 +124,16 @@ public class PagedSheet : PivotInput, IDisposable {
         reader.id = this.id;
         reader.tail = this.tail;
         for (int i = 0; i < this.directory.Length; i++) { reader.directory[i] = this.directory[i]; }
-        reader.file = FileStream.OpenRead(this.file.Path());
-        reader.handles = this.handles;
-        reader.handles.Increment();
-        return reader;
+        FileStream opened = FileStream.OpenRead(this.file.Path());
+        try {
+            reader.handles = this.handles;
+            reader.handles.Increment();
+            reader.file = opened;
+            opened = null;
+            return reader;
+        } finally {
+            if (opened != null) { opened.Close(); }
+        }
     }
 
     private void CheckOpen() {
@@ -272,6 +278,6 @@ public class PagedSheet : PivotInput, IDisposable {
         this.pages = null;
         this.codec = null;
         this.directory = null;
-        if (this.handles.Decrement() == 0) { File.Delete(path); }
+        if (this.handles.Decrement() == 0 && path != null && path.Length > 0 && File.Exists(path)) { File.Delete(path); }
     }
 }

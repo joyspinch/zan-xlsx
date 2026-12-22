@@ -5,7 +5,7 @@ using System.Collections.Generic;
 namespace Zan.Xlsx;
 
 // 小字典驻留内存。其余字符串分块顺序落盘，不依赖来源声明的 uniqueCount。
-internal class XlsxStringStore {
+internal class XlsxStringStore : IDisposable {
     private List<string> hot = new List<string>();
     private int hotBytes;
     private FileStream text;
@@ -136,12 +136,23 @@ internal class XlsxStringStore {
 
     private static void Remove(FileStream file) {
         if (file == null) { return; }
+        string path = file.Path();
         file.Close();
-        File.Delete(file.Path());
+        if (path != null && path.Length > 0 && File.Exists(path)) {
+            File.Delete(path);
+        }
     }
 
     internal void Close() {
-        try { XlsxStringStore.Remove(this.offsets); }
-        finally { XlsxStringStore.Remove(this.text); }
+        FileStream off = this.offsets;
+        FileStream txt = this.text;
+        this.offsets = null;
+        this.text = null;
+        try { XlsxStringStore.Remove(off); }
+        finally { XlsxStringStore.Remove(txt); }
+    }
+
+    public void Dispose() {
+        this.Close();
     }
 }
