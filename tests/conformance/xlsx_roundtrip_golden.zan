@@ -1,0 +1,165 @@
+using System;
+using System.Collections.Generic;
+using Zan.Office.Core;
+using Zan.Office.Core.Commands;
+using Zan.Xlsx;
+using Zan.Xlsx.Formula;
+
+namespace XlsxRoundtripGoldenTest;
+
+public class Program {
+    private static int failures = 0;
+
+    private static void Check(bool cond, string label) {
+        if (!cond) {
+            failures = failures + 1;
+            Console.WriteLine("FAIL: " + label);
+        }
+    }
+
+    private static bool Near(double a, double b, double eps) {
+        double d = a - b;
+        if (d < 0.0) { d = 0.0 - d; }
+        return d <= eps;
+    }
+
+    private static void TestWorkbookFormulaAndCryptoRoundtrip() {
+        Workbook wb = new Workbook();
+        Sheet ledger = wb.AddSheet("经营台账");
+        Sheet rates = wb.AddSheet("参数表");
+        if (ledger == null || rates == null) { Check(false, "sheets null"); return; }
+
+        rates.SetCellText(0, 0, "税率");
+        rates.SetCellValue(0, 1, CellValue.Number(0.10));
+        Check(wb.SetDefinedNameCore("TaxRate", "参数表!$B$1", -1), "set defined name");
+
+        CellStyle hdrStyle = new CellStyle();
+        hdrStyle.bold = true;
+        hdrStyle.fontSize = 12.0;
+        hdrStyle.fillColor = Argb.FromRgb(225, 236, 248);
+        int hdrId = wb.styles.Intern(hdrStyle);
+
+        CellStyle moneyStyle = new CellStyle();
+        moneyStyle.numberFormat = "#,##0.00";
+        int moneyId = wb.styles.Intern(moneyStyle);
+
+        ledger.SetCellText(0, 0, "大区汇总报表");
+        ledger.AddMerge(RangeRef.Rect(0, 0, 0, 3));
+        ledger.SetCellStyleCore(0, 0, hdrId);
+
+        ledger.SetCellText(1, 0, "大区");
+        ledger.SetCellText(1, 1, "销售额");
+        ledger.SetCellText(1, 2, "税额");
+        ledger.SetCellText(1, 3, "评级");
+
+        ledger.SetCellText(2, 0, "华东大区");
+        ledger.SetCellValue(2, 1, CellValue.Number(1200.0));
+        ledger.SetCellStyleCore(2, 1, moneyId);
+        ledger.SetFormulaCore(2, 2, "ROUND(B3*TaxRate,2)");
+        ledger.SetFormulaCore(2, 3, "IF(B3>=1000,\"S\",\"A\")");
+        ledger.SetCommentCore(2, 1, "财务复核", "已核对合同回款");
+
+        ledger.SetCellText(3, 0, "华南大区");
+        ledger.SetCellValue(3, 1, CellValue.Number(800.0));
+        ledger.SetCellStyleCore(3, 1, moneyId);
+        ledger.SetFormulaCore(3, 2, "ROUND(B4*TaxRate,2)");
+        ledger.SetFormulaCore(3, 3, "IF(B4>=1000,\"S\",\"A\")");
+
+        ledger.SetCellText(4, 0, "合计");
+        ledger.SetFormulaCore(4, 1, "SUM(B3:B4)");
+        ledger.SetFormulaCore(4, 2, "SUM(C3:C4)");
+        ledger.SetFormulaCore(4, 3, "AVERAGE(B3:B4)");
+
+        FormulaEngine eng = new FormulaEngine(wb);
+        eng.RebuildGraph();
+        Check(!eng.RecalculateAll() && eng.warnings.Count == 0, "initial recalc");
+        Check(Near(ledger.GetNumber(2, 2), 120.0, 0.001) && ledger.GetText(2, 3) == "S", "row 2 calc");
+        Check(Near(ledger.GetNumber(3, 2), 80.0, 0.001) && ledger.GetText(3, 3) == "A", "row 3 calc");
+        Check(Near(ledger.GetNumber(4, 1), 2000.0, 0.001) && Near(ledger.GetNumber(4, 2), 200.0, 0.001), "totals calc");
+
+        string wrErr = "";
+        byte[] xlsxBytes = XlsxWriter.WriteBytes(wb, out wrErr);
+        if (xlsxBytes == null) { Check(false, "xlsxBytes null"); return; }
+        Check(wrErr == "" && xlsxBytes.Length > 1024, "xlsx write bytes");
+
+        string rdErr = "";
+        Workbook loaded = XlsxReader.LoadBytes(xlsxBytes, out rdErr);
+        if (loaded == null) { Check(false, "loaded null"); return; }
+        Check(rdErr == "" && loaded.SheetCount == 3, "xlsx load bytes");
+
+        Sheet lsh = loaded.GetSheetByName("经营台账");
+        if (lsh == null) { Check(false, "lsh null"); return; }
+        Check(lsh.merges.Count == 1, "reloaded sheet and merges");
+        Check(lsh.GetText(2, 0) == "华东大区" && Near(lsh.GetNumber(4, 1), 2000.0, 0.001), "reloaded CJK and cached sum");
+        Check(lsh.GetFormula(4, 1) == "SUM(B3:B4)" && lsh.GetText(2, 3) == "S", "reloaded formula and string result");
+        CellComment cm = lsh.FindComment(2, 1);
+        Check(cm != null && cm.text == "已核对合同回款", "reloaded comment");
+        int reloadMoneyStyleId = lsh.GetStyleId(2, 1);
+        Check(reloadMoneyStyleId > 0 && loaded.styles.Get(reloadMoneyStyleId).numberFormat == "#,##0.00", "reloaded numFmt");
+
+        CommandHistory hist = new CommandHistory();
+        Check(hist.Execute(loaded, new InsertRowsCommand(lsh.id, 2, 1)), "insert row shifts formulas");
+        lsh.SetCellText(2, 0, "华北大区");
+        lsh.SetCellValue(2, 1, CellValue.Number(500.0));
+        lsh.SetFormulaCore(5, 1, "SUM(B3:B5)");
+
+        FormulaEngine eng2 = new FormulaEngine(loaded);
+        eng2.RebuildGraph();
+        Check(!eng2.RecalculateAll() && eng2.warnings.Count == 0, "recalc after shift");
+        Check(Near(lsh.GetNumber(5, 1), 2500.0, 0.001), "updated sum 2500");
+
+        XlsxWriter encWriter = new XlsxWriter();
+        byte[] encBytes = encWriter.SaveEncrypted(loaded, "XlsxVault#2026");
+        if (encBytes == null) { Check(false, "encBytes null"); return; }
+        Check(OoxmlAgileCrypto.IsEncryptedPackage(encBytes), "xlsx encrypted package");
+        XlsxReader encReader = new XlsxReader();
+        Check(encReader.LoadWithPassword(encBytes, "WrongPass") == null, "xlsx wrong password rejected");
+
+        Workbook decWb = encReader.LoadWithPassword(encBytes, "XlsxVault#2026");
+        if (decWb == null) { Check(false, "decWb null"); return; }
+        Check(decWb.SheetCount == 3, "decrypted sheet count");
+        Sheet dsh = decWb.GetSheetByName("经营台账");
+        Check(dsh != null && dsh.GetText(2, 0) == "华北大区" && Near(dsh.GetNumber(5, 1), 2500.0, 0.001), "decrypted mutated sum");
+        Console.WriteLine("xlsx_roundtrip_crypto=ok");
+    }
+
+    private static void TestDataToolsAndGoalSeek() {
+        Workbook wb = new Workbook();
+        Sheet sh = wb.AddSheet("Tools");
+        if (sh == null) { Check(false, "tools sheet null"); return; }
+        CommandHistory hist = new CommandHistory();
+
+        sh.SetCellText(0, 0, "SKU");
+        sh.SetCellText(1, 0, "A-100");
+        sh.SetCellText(2, 0, "B-200");
+        sh.SetCellText(3, 0, "A-100");
+        sh.SetCellText(4, 0, "C-300");
+
+        List<int> keyCols = new List<int>();
+        keyCols.Add(0);
+        string st = "";
+        int removed = XlsxDataTools.RemoveDuplicates(wb, hist, sh.id, RangeRef.Rect(0, 0, 4, 0), true, keyCols, out st);
+        Check(removed == 1 && sh.GetText(3, 0) == "C-300", "remove duplicates");
+
+        int splitRows = XlsxDataTools.TextToColumns(wb, hist, sh.id, RangeRef.Rect(1, 0, 3, 0), "-", true, 0, out st);
+        Check(splitRows == 3 && sh.GetText(1, 0) == "A" && Near(sh.GetNumber(1, 1), 100.0, 0.001), "text to columns");
+
+        sh.SetCellValue(6, 0, CellValue.Number(25.0));
+        sh.SetCellValue(6, 1, CellValue.Number(10.0));
+        sh.SetFormulaCore(6, 2, "A7*B7");
+        FormulaEngine eng = new FormulaEngine(wb);
+        eng.RebuildGraph();
+        eng.RecalculateAll();
+
+        GoalSeekResult gs = XlsxDataTools.GoalSeek(wb, eng, hist, sh.id, 6, 2, 1500.0, sh.id, 6, 1);
+        Check(gs != null && gs.converged && Near(sh.GetNumber(6, 1), 60.0, 0.01), "goal seek converged to 60");
+        Check(hist.Undo(wb) && Near(sh.GetNumber(6, 1), 10.0, 0.01), "goal seek undo back to 10");
+        Console.WriteLine("xlsx_tools_goalseek=ok");
+    }
+
+    public static void Main() {
+        TestWorkbookFormulaAndCryptoRoundtrip();
+        TestDataToolsAndGoalSeek();
+        Console.WriteLine("failures=" + Convert.ToString(failures));
+    }
+}

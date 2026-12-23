@@ -3,5 +3,10 @@
     "arc": true,
     "out": "tests/conformance/data_xlsx_hardening.out",
     "src": "tests/conformance/data_xlsx_hardening.zan"
+  },
+  "xlsx_roundtrip_golden": {
+    "arc": true,
+    "out": "tests/conformance/xlsx_roundtrip_golden.out",
+    "src": "tests/conformance/xlsx_roundtrip_golden.zan"
   }
 }
