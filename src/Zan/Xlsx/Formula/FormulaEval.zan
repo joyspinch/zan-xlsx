@@ -35,6 +35,8 @@ public class FormulaEval {
         public int nameExpansions;
         // Wave 50：LET/LAMBDA 词法作用域栈（栈顶优先查找）。
         public List<Dictionary<string, FormulaValue>> localScopes;
+        // 惰性复用的随机数生成器，避免 RAND/RANDBETWEEN/RANDARRAY 每次调用反复走 CSPRNG 系统调用。
+        public Random rng;
 
         public Ctx(Workbook doc, int curSheetId, CellReader readCell) {
             this.Init(doc, curSheetId, readCell, null);
@@ -59,6 +61,14 @@ public class FormulaEval {
             this.evalDepth = 0;
             this.nameExpansions = 0;
             this.localScopes = new List<Dictionary<string, FormulaValue>>();
+            this.rng = null;
+        }
+
+        public Random GetRng() {
+            if (this.rng == null) {
+                this.rng = new Random();
+            }
+            return this.rng;
         }
 
         internal void ResetForCell(Workbook wb, int sheetId, int row, int col,
@@ -87,6 +97,7 @@ public class FormulaEval {
             this.funcs = null;
             this.lookupCache = null;
             this.sortedRowsCache = null;
+            this.rng = null;
             if (this.nameStack.Count > 0) { this.nameStack.Clear(); }
             if (this.localScopes.Count > 0) { this.localScopes.Clear(); }
         }

@@ -708,7 +708,7 @@ public partial class FormulaFuncsExt {
     }
 
     private static FormulaValue FnRand(List<FormulaValue> a, FormulaEval.Ctx ctx) {
-        Random rng = new Random();
+        Random rng = ctx != null ? ctx.GetRng() : new Random();
         return FormulaValue.Num(rng.NextDouble());
     }
 
@@ -722,7 +722,7 @@ public partial class FormulaFuncsExt {
         if (lv.number > hv.number) { return FormulaValue.Er(CellError.Num, "RANDBETWEEN 下界大于上界"); }
         long lo = (long)Math.Floor(lv.number);
         long hi = (long)Math.Floor(hv.number);
-        Random rng = new Random();
+        Random rng = ctx != null ? ctx.GetRng() : new Random();
         double r = (double)lo + rng.NextDouble() * ((double)hi - (double)lo + 1.0);
         return FormulaValue.Num(Math.Floor(r));
     }

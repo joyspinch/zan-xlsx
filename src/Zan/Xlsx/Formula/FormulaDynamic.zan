@@ -140,7 +140,7 @@ internal static class FormulaDynamic {
             return FormulaValue.Er(CellError.Value, "RANDARRAY whole_number=TRUE 时上下界须为整数");
         }
         if ((long)rows * (long)cols > 200000) { return FormulaValue.Er(CellError.Num, "RANDARRAY 规模超限"); }
-        Random rng = new Random();
+        Random rng = ctx != null ? ctx.GetRng() : new Random();
         List<FormulaValue> items = new List<FormulaValue>();
         int total = rows * cols;
         for (int i = 0; i < total; i = i + 1) {
