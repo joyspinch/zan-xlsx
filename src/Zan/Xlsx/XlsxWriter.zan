@@ -591,8 +591,9 @@ public partial class XlsxWriter {
         sb.Append(this.CondFormatsXml(sheet, sheetOrder));
         sb.Append(this.DataValidationsXml(sheet));
         sb.Append(this.HyperlinksXml(sheet, linkRids));
-        if (sheet.printGridlines) {
-            sb.Append("<printOptions gridLines=\"1\"/>");
+        string poXml = this.PrintOptionsXml(sheet);
+        if (poXml.Length > 0) {
+            sb.Append(poXml);
         }
         if (sheet.pageSetupModified || sheet.pageOrientation != 0 || sheet.fitToWidth > 0 || sheet.fitToHeight > 0 || sheet.pagePaperSize != 9) {
             sb.Append(this.PageMarginsXml(sheet));
@@ -1566,9 +1567,10 @@ public partial class XlsxWriter {
             if (hlXml.Length == 0) { XlsxWriter.RemoveChild(root, "hyperlinks"); }
             else { this.UpsertXml(root, "hyperlinks", hlXml); }
         }
-        if (sheet.printOptionsModified || sheet.printGridlines) {
-            if (sheet.printGridlines) {
-                this.UpsertXml(root, "printOptions", "<printOptions gridLines=\"1\"/>");
+        if (sheet.printOptionsModified || sheet.printGridlines || sheet.printHeadings || sheet.centerHorizontally || sheet.centerVertically) {
+            string poXml = this.PrintOptionsXml(sheet);
+            if (poXml.Length > 0) {
+                this.UpsertXml(root, "printOptions", poXml);
             } else {
                 XlsxWriter.RemoveChild(root, "printOptions");
             }

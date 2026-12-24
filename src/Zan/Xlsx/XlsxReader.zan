@@ -791,6 +791,9 @@ public class XlsxReader {
     private void ParsePrintOptions(XmlNode el, Sheet sheet) {
         if (el == null) { return; }
         sheet.printGridlines = XlsxStyles.FlagOf(el, "gridLines");
+        sheet.printHeadings = XlsxStyles.FlagOf(el, "headings");
+        sheet.centerHorizontally = XlsxStyles.FlagOf(el, "horizontalCentered");
+        sheet.centerVertically = XlsxStyles.FlagOf(el, "verticalCentered");
     }
 
     private void ParseSheetProtection(XmlNode el, Sheet sheet) {

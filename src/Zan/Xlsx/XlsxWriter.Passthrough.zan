@@ -822,6 +822,21 @@ public partial class XlsxWriter {
         return "<sheetPr>" + tc + fit + "</sheetPr>";
     }
 
+    private string PrintOptionsXml(Sheet sheet) {
+        if (sheet == null) { return ""; }
+        if (!sheet.printGridlines && !sheet.printHeadings && !sheet.centerHorizontally && !sheet.centerVertically) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.Append("<printOptions");
+        if (sheet.printGridlines) { sb.Append(" gridLines=\"1\""); }
+        if (sheet.printHeadings) { sb.Append(" headings=\"1\""); }
+        if (sheet.centerHorizontally) { sb.Append(" horizontalCentered=\"1\""); }
+        if (sheet.centerVertically) { sb.Append(" verticalCentered=\"1\""); }
+        sb.Append("/>");
+        return sb.ToString();
+    }
+
     private string PageMarginsXml(Sheet sheet) {
         return "<pageMargins left=\"" + NumText.Encode(sheet.marginLeftIn)
             + "\" right=\"" + NumText.Encode(sheet.marginRightIn)
