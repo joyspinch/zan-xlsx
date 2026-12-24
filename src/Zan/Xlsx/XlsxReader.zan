@@ -697,6 +697,7 @@ public class XlsxReader {
         this.ParsePrintOptions(root.Element("printOptions"), sheet);
         this.ParsePageMargins(root.Element("pageMargins"), sheet);
         this.ParsePageSetup(root.Element("pageSetup"), sheet);
+        this.ParseHeaderFooter(root.Element("headerFooter"), sheet);
         this.ParseSheetDrawingCharts(root.Element("drawing"), sheet, partPath);
         this.ParseSheetComments(sheet, partPath);
         this.ParseSparklines(root.Element("extLst"), sheet);
@@ -741,6 +742,14 @@ public class XlsxReader {
         if (NumText.TryParseInt(el.AttrOr("fitToHeight", ""), out fh) && fh >= 0) {
             sheet.fitToHeight = fh;
         }
+    }
+
+    private void ParseHeaderFooter(XmlNode el, Sheet sheet) {
+        if (el == null) { return; }
+        XmlNode oh = el.Element("oddHeader");
+        if (oh != null) { sheet.printHeader = oh.InnerText(); }
+        XmlNode of = el.Element("oddFooter");
+        if (of != null) { sheet.printFooter = of.InnerText(); }
     }
 
     private void ParsePrintOptions(XmlNode el, Sheet sheet) {

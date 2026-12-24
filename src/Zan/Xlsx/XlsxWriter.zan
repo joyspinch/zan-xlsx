@@ -598,6 +598,9 @@ public partial class XlsxWriter {
             sb.Append(this.PageMarginsXml(sheet));
             sb.Append(this.PageSetupXml(sheet));
         }
+        if ((sheet.printHeader != null && sheet.printHeader != "") || (sheet.printFooter != null && sheet.printFooter != "")) {
+            sb.Append(this.HeaderFooterXml(sheet));
+        }
         if (drawingRid != null && drawingRid.Length > 0) {
             sb.Append("<drawing r:id=\"" + XlsxWriter.EscAttr(drawingRid) + "\"/>");
         }
@@ -1570,6 +1573,11 @@ public partial class XlsxWriter {
             this.OverlaySheetPrFit(root, sheet);
             this.UpsertXml(root, "pageMargins", this.PageMarginsXml(sheet));
             this.UpsertXml(root, "pageSetup", this.PageSetupXml(sheet));
+        }
+        if (sheet.headerFooterModified) {
+            string hfXml = this.HeaderFooterXml(sheet);
+            if (hfXml.Length == 0) { XlsxWriter.RemoveChild(root, "headerFooter"); }
+            else { this.UpsertXml(root, "headerFooter", hfXml); }
         }
         if (sheet.chartsModified || sheet.picturesModified) {
             if (drawingRid != null && drawingRid.Length > 0) {

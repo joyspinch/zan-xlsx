@@ -851,6 +851,26 @@ public partial class XlsxWriter {
         return sb.ToString();
     }
 
+    private string HeaderFooterXml(Sheet sheet) {
+        string hdr = sheet.printHeader != null ? sheet.printHeader : "";
+        string ftr = sheet.printFooter != null ? sheet.printFooter : "";
+        if (hdr.Length == 0 && ftr.Length == 0) { return ""; }
+        StringBuilder sb = new StringBuilder();
+        sb.Append("<headerFooter>");
+        if (hdr.Length > 0) {
+            sb.Append("<oddHeader>");
+            sb.Append(XlsxWriter.EscText(hdr));
+            sb.Append("</oddHeader>");
+        }
+        if (ftr.Length > 0) {
+            sb.Append("<oddFooter>");
+            sb.Append(XlsxWriter.EscText(ftr));
+            sb.Append("</oddFooter>");
+        }
+        sb.Append("</headerFooter>");
+        return sb.ToString();
+    }
+
     private void OverlaySheetPrFit(XmlNode root, Sheet sheet) {
         XmlNode sp = root.Element("sheetPr");
         if (sheet.fitToWidth <= 0 && sheet.fitToHeight <= 0) {
