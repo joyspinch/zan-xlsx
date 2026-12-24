@@ -698,6 +698,7 @@ public class XlsxReader {
         this.ParsePageMargins(root.Element("pageMargins"), sheet);
         this.ParsePageSetup(root.Element("pageSetup"), sheet);
         this.ParseHeaderFooter(root.Element("headerFooter"), sheet);
+        this.ParsePageBreaks(root.Element("rowBreaks"), root.Element("colBreaks"), sheet);
         this.ParseSheetDrawingCharts(root.Element("drawing"), sheet, partPath);
         this.ParseSheetComments(sheet, partPath);
         this.ParseSparklines(root.Element("extLst"), sheet);
@@ -750,6 +751,41 @@ public class XlsxReader {
         if (oh != null) { sheet.printHeader = oh.InnerText(); }
         XmlNode of = el.Element("oddFooter");
         if (of != null) { sheet.printFooter = of.InnerText(); }
+    }
+
+    private void ParsePageBreaks(XmlNode rowBrks, XmlNode colBrks, Sheet sheet) {
+        if (rowBrks != null) {
+            List<XmlNode> brks = rowBrks.Elements("brk");
+            for (int i = 0; i < brks.Count; i++) {
+                XmlNode b = brks[i];
+                string manRaw = b.Attr("man");
+                if (manRaw != null) {
+                    string man = manRaw.ToLower();
+                    if (man == "0" || man == "false") { continue; }
+                }
+                string idRaw = b.Attr("id");
+                int id = 0;
+                if (idRaw != null && NumText.TryParseInt(idRaw, out id)) {
+                    sheet.LoadRowPageBreak(id);
+                }
+            }
+        }
+        if (colBrks != null) {
+            List<XmlNode> brks = colBrks.Elements("brk");
+            for (int i = 0; i < brks.Count; i++) {
+                XmlNode b = brks[i];
+                string manRaw = b.Attr("man");
+                if (manRaw != null) {
+                    string man = manRaw.ToLower();
+                    if (man == "0" || man == "false") { continue; }
+                }
+                string idRaw = b.Attr("id");
+                int id = 0;
+                if (idRaw != null && NumText.TryParseInt(idRaw, out id)) {
+                    sheet.LoadColPageBreak(id);
+                }
+            }
+        }
     }
 
     private void ParsePrintOptions(XmlNode el, Sheet sheet) {

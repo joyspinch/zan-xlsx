@@ -601,6 +601,10 @@ public partial class XlsxWriter {
         if ((sheet.printHeader != null && sheet.printHeader != "") || (sheet.printFooter != null && sheet.printFooter != "")) {
             sb.Append(this.HeaderFooterXml(sheet));
         }
+        string rbXml = this.RowBreaksXml(sheet);
+        if (rbXml.Length > 0) { sb.Append(rbXml); }
+        string cbXml = this.ColBreaksXml(sheet);
+        if (cbXml.Length > 0) { sb.Append(cbXml); }
         if (drawingRid != null && drawingRid.Length > 0) {
             sb.Append("<drawing r:id=\"" + XlsxWriter.EscAttr(drawingRid) + "\"/>");
         }
@@ -1578,6 +1582,14 @@ public partial class XlsxWriter {
             string hfXml = this.HeaderFooterXml(sheet);
             if (hfXml.Length == 0) { XlsxWriter.RemoveChild(root, "headerFooter"); }
             else { this.UpsertXml(root, "headerFooter", hfXml); }
+        }
+        if (sheet.pageBreaksModified) {
+            string rbXml = this.RowBreaksXml(sheet);
+            if (rbXml.Length == 0) { XlsxWriter.RemoveChild(root, "rowBreaks"); }
+            else { this.UpsertXml(root, "rowBreaks", rbXml); }
+            string cbXml = this.ColBreaksXml(sheet);
+            if (cbXml.Length == 0) { XlsxWriter.RemoveChild(root, "colBreaks"); }
+            else { this.UpsertXml(root, "colBreaks", cbXml); }
         }
         if (sheet.chartsModified || sheet.picturesModified) {
             if (drawingRid != null && drawingRid.Length > 0) {

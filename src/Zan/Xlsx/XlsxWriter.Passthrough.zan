@@ -871,6 +871,48 @@ public partial class XlsxWriter {
         return sb.ToString();
     }
 
+    private string RowBreaksXml(Sheet sheet) {
+        if (sheet == null || sheet.rowBreaks == null || sheet.rowBreaks.Count == 0) { return ""; }
+        List<int> sorted = XlsxWriter.CopyKeys(sheet.rowBreaks);
+        XlsxWriter.SortInts(sorted);
+        List<int> valid = new List<int>();
+        for (int i = 0; i < sorted.Count; i++) {
+            int id = sorted[i];
+            if (id <= 0 || id >= Sheet.MaxRows) { continue; }
+            if (valid.Count > 0 && valid[valid.Count - 1] == id) { continue; }
+            valid.Add(id);
+        }
+        if (valid.Count == 0) { return ""; }
+        StringBuilder sb = new StringBuilder();
+        sb.Append("<rowBreaks count=\"").Append(valid.Count.ToString()).Append("\" manualBreakCount=\"").Append(valid.Count.ToString()).Append("\">");
+        for (int i = 0; i < valid.Count; i++) {
+            sb.Append("<brk id=\"").Append(valid[i].ToString()).Append("\" max=\"16383\" man=\"1\"/>");
+        }
+        sb.Append("</rowBreaks>");
+        return sb.ToString();
+    }
+
+    private string ColBreaksXml(Sheet sheet) {
+        if (sheet == null || sheet.colBreaks == null || sheet.colBreaks.Count == 0) { return ""; }
+        List<int> sorted = XlsxWriter.CopyKeys(sheet.colBreaks);
+        XlsxWriter.SortInts(sorted);
+        List<int> valid = new List<int>();
+        for (int i = 0; i < sorted.Count; i++) {
+            int id = sorted[i];
+            if (id <= 0 || id >= Sheet.MaxCols) { continue; }
+            if (valid.Count > 0 && valid[valid.Count - 1] == id) { continue; }
+            valid.Add(id);
+        }
+        if (valid.Count == 0) { return ""; }
+        StringBuilder sb = new StringBuilder();
+        sb.Append("<colBreaks count=\"").Append(valid.Count.ToString()).Append("\" manualBreakCount=\"").Append(valid.Count.ToString()).Append("\">");
+        for (int i = 0; i < valid.Count; i++) {
+            sb.Append("<brk id=\"").Append(valid[i].ToString()).Append("\" max=\"1048575\" man=\"1\"/>");
+        }
+        sb.Append("</colBreaks>");
+        return sb.ToString();
+    }
+
     private void OverlaySheetPrFit(XmlNode root, Sheet sheet) {
         XmlNode sp = root.Element("sheetPr");
         if (sheet.fitToWidth <= 0 && sheet.fitToHeight <= 0) {
