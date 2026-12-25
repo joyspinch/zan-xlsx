@@ -724,6 +724,8 @@ public class XlsxReader {
         if (NumText.TryParse(el.AttrOr("right", ""), out v) && v >= 0.0) { sheet.marginRightIn = v; }
         if (NumText.TryParse(el.AttrOr("top", ""), out v) && v >= 0.0) { sheet.marginTopIn = v; }
         if (NumText.TryParse(el.AttrOr("bottom", ""), out v) && v >= 0.0) { sheet.marginBottomIn = v; }
+        if (NumText.TryParse(el.AttrOr("header", ""), out v) && v >= 0.0) { sheet.marginHeaderIn = v; }
+        if (NumText.TryParse(el.AttrOr("footer", ""), out v) && v >= 0.0) { sheet.marginFooterIn = v; }
     }
 
     private void ParsePageSetup(XmlNode el, Sheet sheet) {

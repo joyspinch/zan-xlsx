@@ -838,11 +838,14 @@ public partial class XlsxWriter {
     }
 
     private string PageMarginsXml(Sheet sheet) {
+        double mHdr = sheet.marginHeaderIn >= 0.0 ? sheet.marginHeaderIn : 0.3;
+        double mFtr = sheet.marginFooterIn >= 0.0 ? sheet.marginFooterIn : 0.3;
         return "<pageMargins left=\"" + NumText.Encode(sheet.marginLeftIn)
             + "\" right=\"" + NumText.Encode(sheet.marginRightIn)
             + "\" top=\"" + NumText.Encode(sheet.marginTopIn)
             + "\" bottom=\"" + NumText.Encode(sheet.marginBottomIn)
-            + "\" header=\"0.3\" footer=\"0.3\"/>";
+            + "\" header=\"" + NumText.Encode(mHdr)
+            + "\" footer=\"" + NumText.Encode(mFtr) + "\"/>";
     }
 
     private string PageSetupXml(Sheet sheet) {
