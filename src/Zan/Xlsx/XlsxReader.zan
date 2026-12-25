@@ -87,7 +87,11 @@ public class XlsxReader {
             error = "io: " + ex.Message;
             return null;
         }
-        return XlsxReader.LoadBytes(data, out error);
+        Workbook wb = XlsxReader.LoadBytes(data, out error);
+        if (wb != null) {
+            wb.sourceFilePath = path;
+        }
+        return wb;
     }
 
     // 读入。失败返回 null（判空后取 error）。成功后检查 warnings 看降级项。
