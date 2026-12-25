@@ -862,6 +862,19 @@ public partial class XlsxWriter {
             sb.Append((sheet.fitToHeight > 0 ? sheet.fitToHeight : 0).ToString());
             sb.Append("\"");
         }
+        if (sheet.pageScale >= 10 && sheet.pageScale <= 400 && sheet.pageScale != 100) {
+            sb.Append(" scale=\"");
+            sb.Append(sheet.pageScale.ToString());
+            sb.Append("\"");
+        }
+        if (sheet.pageOrder == 1) {
+            sb.Append(" pageOrder=\"overThenDown\"");
+        }
+        if (sheet.useFirstPageNumber && sheet.firstPageNumber >= 1) {
+            sb.Append(" firstPageNumber=\"");
+            sb.Append(sheet.firstPageNumber.ToString());
+            sb.Append("\" useFirstPageNumber=\"1\"");
+        }
         sb.Append("/>");
         return sb.ToString();
     }

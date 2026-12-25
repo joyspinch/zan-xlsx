@@ -743,6 +743,18 @@ public class XlsxReader {
         if (NumText.TryParseInt(el.AttrOr("fitToHeight", ""), out fh) && fh >= 0) {
             sheet.fitToHeight = fh;
         }
+        int sc = 0;
+        if (NumText.TryParseInt(el.AttrOr("scale", ""), out sc) && sc >= 10 && sc <= 400) {
+            sheet.pageScale = sc;
+        }
+        string po = el.AttrOr("pageOrder", "").ToLower();
+        if (po == "overthendown") { sheet.pageOrder = 1; }
+        else if (po == "downthenover") { sheet.pageOrder = 0; }
+        int fpn = 0;
+        if (NumText.TryParseInt(el.AttrOr("firstPageNumber", ""), out fpn) && fpn >= 1) {
+            sheet.firstPageNumber = fpn;
+        }
+        sheet.useFirstPageNumber = XlsxStyles.FlagOf(el, "useFirstPageNumber");
     }
 
     private void ParseHeaderFooter(XmlNode el, Sheet sheet) {
