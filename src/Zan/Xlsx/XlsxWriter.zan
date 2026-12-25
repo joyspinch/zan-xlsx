@@ -599,7 +599,7 @@ public partial class XlsxWriter {
             sb.Append(this.PageMarginsXml(sheet));
             sb.Append(this.PageSetupXml(sheet));
         }
-        if ((sheet.printHeader != null && sheet.printHeader != "") || (sheet.printFooter != null && sheet.printFooter != "")) {
+        if (sheet.HasAnyPrintHeaderFooter()) {
             sb.Append(this.HeaderFooterXml(sheet));
         }
         string rbXml = this.RowBreaksXml(sheet);

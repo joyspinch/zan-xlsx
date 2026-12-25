@@ -759,10 +759,20 @@ public class XlsxReader {
 
     private void ParseHeaderFooter(XmlNode el, Sheet sheet) {
         if (el == null) { return; }
+        sheet.headerFooterDifferentFirst = XlsxStyles.FlagOf(el, "differentFirst");
+        sheet.headerFooterDifferentOddEven = XlsxStyles.FlagOf(el, "differentOddEven");
         XmlNode oh = el.Element("oddHeader");
         if (oh != null) { sheet.printHeader = oh.InnerText(); }
         XmlNode of = el.Element("oddFooter");
         if (of != null) { sheet.printFooter = of.InnerText(); }
+        XmlNode eh = el.Element("evenHeader");
+        if (eh != null) { sheet.printEvenHeader = eh.InnerText(); }
+        XmlNode ef = el.Element("evenFooter");
+        if (ef != null) { sheet.printEvenFooter = ef.InnerText(); }
+        XmlNode fh = el.Element("firstHeader");
+        if (fh != null) { sheet.printFirstHeader = fh.InnerText(); }
+        XmlNode ff = el.Element("firstFooter");
+        if (ff != null) { sheet.printFirstFooter = ff.InnerText(); }
     }
 
     private void ParsePageBreaks(XmlNode rowBrks, XmlNode colBrks, Sheet sheet) {

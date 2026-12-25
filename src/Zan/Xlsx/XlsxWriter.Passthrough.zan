@@ -880,11 +880,22 @@ public partial class XlsxWriter {
     }
 
     private string HeaderFooterXml(Sheet sheet) {
+        if (sheet == null || !sheet.HasAnyPrintHeaderFooter()) { return ""; }
         string hdr = sheet.printHeader != null ? sheet.printHeader : "";
         string ftr = sheet.printFooter != null ? sheet.printFooter : "";
-        if (hdr.Length == 0 && ftr.Length == 0) { return ""; }
+        string evenHdr = sheet.printEvenHeader != null ? sheet.printEvenHeader : "";
+        string evenFtr = sheet.printEvenFooter != null ? sheet.printEvenFooter : "";
+        string firstHdr = sheet.printFirstHeader != null ? sheet.printFirstHeader : "";
+        string firstFtr = sheet.printFirstFooter != null ? sheet.printFirstFooter : "";
         StringBuilder sb = new StringBuilder();
-        sb.Append("<headerFooter>");
+        sb.Append("<headerFooter");
+        if (sheet.headerFooterDifferentOddEven) {
+            sb.Append(" differentOddEven=\"1\"");
+        }
+        if (sheet.headerFooterDifferentFirst) {
+            sb.Append(" differentFirst=\"1\"");
+        }
+        sb.Append(">");
         if (hdr.Length > 0) {
             sb.Append("<oddHeader>");
             sb.Append(XlsxWriter.EscText(hdr));
@@ -894,6 +905,26 @@ public partial class XlsxWriter {
             sb.Append("<oddFooter>");
             sb.Append(XlsxWriter.EscText(ftr));
             sb.Append("</oddFooter>");
+        }
+        if (evenHdr.Length > 0) {
+            sb.Append("<evenHeader>");
+            sb.Append(XlsxWriter.EscText(evenHdr));
+            sb.Append("</evenHeader>");
+        }
+        if (evenFtr.Length > 0) {
+            sb.Append("<evenFooter>");
+            sb.Append(XlsxWriter.EscText(evenFtr));
+            sb.Append("</evenFooter>");
+        }
+        if (firstHdr.Length > 0) {
+            sb.Append("<firstHeader>");
+            sb.Append(XlsxWriter.EscText(firstHdr));
+            sb.Append("</firstHeader>");
+        }
+        if (firstFtr.Length > 0) {
+            sb.Append("<firstFooter>");
+            sb.Append(XlsxWriter.EscText(firstFtr));
+            sb.Append("</firstFooter>");
         }
         sb.Append("</headerFooter>");
         return sb.ToString();
