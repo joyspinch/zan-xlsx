@@ -2016,40 +2016,54 @@ public class XlsxReader {
             XmlNode tEl = XlsxReader.FindDescendantLocal(titleEl, "t");
             if (tEl != null && tEl.InnerText().Length > 0) { sc.title = tEl.InnerText(); }
         }
+        XmlNode view3D = XlsxReader.FindChildLocal(chartEl, "view3D");
+        if (view3D != null) {
+            XmlNode rxEl = XlsxReader.FindChildLocal(view3D, "rotX");
+            int rx = 30;
+            if (rxEl != null && int.TryParse(rxEl.AttrOr("val", ""), out rx)) { sc.rotX = rx; }
+            XmlNode ryEl = XlsxReader.FindChildLocal(view3D, "rotY");
+            int ry = 0;
+            if (ryEl != null && int.TryParse(ryEl.AttrOr("val", ""), out ry)) { sc.rotY = ry; }
+        }
         XmlNode plot = XlsxReader.FindChildLocal(chartEl, "plotArea");
         if (plot == null) { return; }
-        XmlNode barNode = XlsxReader.FindChildLocal(plot, "barChart");
-        XmlNode lineNode = XlsxReader.FindChildLocal(plot, "lineChart");
-        XmlNode pieNode = XlsxReader.FindChildLocal(plot, "pieChart");
-        XmlNode scatterNode = XlsxReader.FindChildLocal(plot, "scatterChart");
-        XmlNode areaNode = XlsxReader.FindChildLocal(plot, "areaChart");
-        XmlNode radarNode = XlsxReader.FindChildLocal(plot, "radarChart");
-
+        bool hasBar = false;
+        bool hasLine = false;
+        int firstKind = -1;
         List<XmlNode> chartNodes = new List<XmlNode>();
-        if (barNode != null && lineNode != null) {
-            sc.chartKind = SheetChartKind.Combo;
-            chartNodes.Add(barNode);
-            chartNodes.Add(lineNode);
-        } else if (barNode != null) {
-            sc.chartKind = SheetChartKind.Bar;
-            chartNodes.Add(barNode);
-        } else if (lineNode != null) {
-            sc.chartKind = SheetChartKind.Line;
-            chartNodes.Add(lineNode);
-        } else if (pieNode != null) {
-            sc.chartKind = SheetChartKind.Pie;
-            chartNodes.Add(pieNode);
-        } else if (scatterNode != null) {
-            sc.chartKind = SheetChartKind.Scatter;
-            chartNodes.Add(scatterNode);
-        } else if (areaNode != null) {
-            sc.chartKind = SheetChartKind.Area;
-            chartNodes.Add(areaNode);
-        } else if (radarNode != null) {
-            sc.chartKind = SheetChartKind.Radar;
-            chartNodes.Add(radarNode);
+        if (plot.children != null) {
+            for (int pi = 0; pi < plot.children.Count; pi = pi + 1) {
+                XmlNode cn = plot.children[pi];
+                string ln = cn.LocalName();
+                if (ln == "barChart" || ln == "bar3DChart") {
+                    hasBar = true;
+                    if (ln == "bar3DChart") { sc.is3D = true; }
+                    if (firstKind < 0) { firstKind = SheetChartKind.Bar; }
+                    chartNodes.Add(cn);
+                } else if (ln == "lineChart" || ln == "line3DChart") {
+                    hasLine = true;
+                    if (ln == "line3DChart") { sc.is3D = true; }
+                    if (firstKind < 0) { firstKind = SheetChartKind.Line; }
+                    chartNodes.Add(cn);
+                } else if (ln == "pieChart" || ln == "pie3DChart" || ln == "doughnutChart") {
+                    if (ln == "pie3DChart") { sc.is3D = true; }
+                    if (firstKind < 0) { firstKind = SheetChartKind.Pie; }
+                    chartNodes.Add(cn);
+                } else if (ln == "scatterChart") {
+                    if (firstKind < 0) { firstKind = SheetChartKind.Scatter; }
+                    chartNodes.Add(cn);
+                } else if (ln == "areaChart" || ln == "area3DChart") {
+                    if (ln == "area3DChart") { sc.is3D = true; }
+                    if (firstKind < 0) { firstKind = SheetChartKind.Area; }
+                    chartNodes.Add(cn);
+                } else if (ln == "radarChart") {
+                    if (firstKind < 0) { firstKind = SheetChartKind.Radar; }
+                    chartNodes.Add(cn);
+                }
+            }
         }
         if (chartNodes.Count == 0) { return; }
+        sc.chartKind = (hasBar && hasLine) ? SheetChartKind.Combo : firstKind;
 
         RangeRef catR = RangeRef.Cell(0, 0);
         bool hasCat = false;
@@ -2059,6 +2073,20 @@ public class XlsxReader {
         for (int ci = 0; ci < chartNodes.Count; ci = ci + 1) {
             XmlNode cn = chartNodes[ci];
             if (cn == null || cn.children == null) { continue; }
+            if (sc.grouping.Length == 0) {
+                XmlNode grpEl = XlsxReader.FindChildLocal(cn, "grouping");
+                if (grpEl != null) {
+                    string gv = grpEl.AttrOr("val", "");
+                    if (gv.Length > 0) { sc.grouping = gv; }
+                }
+            }
+            if (sc.chartKind == SheetChartKind.Pie && sc.firstSliceAngle == 0) {
+                XmlNode angEl = XlsxReader.FindChildLocal(cn, "firstSliceAng");
+                int deg = 0;
+                if (angEl != null && int.TryParse(angEl.AttrOr("val", ""), out deg) && deg >= 0 && deg <= 360) {
+                    sc.firstSliceAngle = deg % 360;
+                }
+            }
             for (int k = 0; k < cn.children.Count; k = k + 1) {
                 XmlNode ser = cn.children[k];
                 if (ser.LocalName() != "ser") { continue; }
@@ -2106,18 +2134,64 @@ public class XlsxReader {
         } else if (hasVal) {
             sc.dataRange = valR;
         }
-        // 检测右侧次坐标轴（<c:valAx><c:axPos val="r"/>）。
+        // 解析右侧次坐标轴以及对数轴（c:logBase）/反转轴（c:orientation val="maxMin"）。
         if (plot.children != null) {
+            bool gotPrimaryCat = false;
+            bool gotPrimaryVal = false;
+            bool gotScatterX = false;
             for (int ai = 0; ai < plot.children.Count; ai = ai + 1) {
                 XmlNode ax = plot.children[ai];
-                if (ax.LocalName() == "valAx") {
+                string axLn = ax.LocalName();
+                if (axLn == "catAx") {
                     XmlNode posEl = XlsxReader.FindChildLocal(ax, "axPos");
-                    if (posEl != null && posEl.AttrOr("val", "") == "r") {
+                    string posVal = posEl != null ? posEl.AttrOr("val", "") : "";
+                    if (!gotPrimaryCat && posVal != "t") {
+                        double dummyLb = 0.0;
+                        bool crev = false;
+                        XlsxReader.ReadChartAxisScaling(ax, out dummyLb, out crev);
+                        sc.catReversed = crev;
+                        gotPrimaryCat = true;
+                    }
+                } else if (axLn == "valAx") {
+                    XmlNode posEl = XlsxReader.FindChildLocal(ax, "axPos");
+                    string posVal = posEl != null ? posEl.AttrOr("val", "") : "";
+                    if (posVal == "r") {
                         sc.secondaryAxis = true;
-                        break;
+                        continue;
+                    }
+                    double lb = 0.0;
+                    bool rev = false;
+                    XlsxReader.ReadChartAxisScaling(ax, out lb, out rev);
+                    if (sc.chartKind == SheetChartKind.Scatter && (posVal == "b" || posVal == "t" || (!gotScatterX && posVal != "l"))) {
+                        sc.xLogBase = lb;
+                        sc.xReversed = rev;
+                        gotScatterX = true;
+                    } else if (!gotPrimaryVal) {
+                        sc.valLogBase = lb;
+                        sc.valReversed = rev;
+                        gotPrimaryVal = true;
                     }
                 }
             }
+        }
+    }
+
+    private static void ReadChartAxisScaling(XmlNode axis, out double logBase, out bool reversed) {
+        logBase = 0.0;
+        reversed = false;
+        if (axis == null) { return; }
+        XmlNode scaling = XlsxReader.FindChildLocal(axis, "scaling");
+        if (scaling == null) { return; }
+        XmlNode lbEl = XlsxReader.FindChildLocal(scaling, "logBase");
+        if (lbEl != null) {
+            double lb = 0.0;
+            if (NumText.TryParse(lbEl.AttrOr("val", ""), out lb) && lb >= 2.0 && lb <= 1000.0) {
+                logBase = lb;
+            }
+        }
+        XmlNode oriEl = XlsxReader.FindChildLocal(scaling, "orientation");
+        if (oriEl != null && oriEl.AttrOr("val", "minMax") == "maxMin") {
+            reversed = true;
         }
     }
 

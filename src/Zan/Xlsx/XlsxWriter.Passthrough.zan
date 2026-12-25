@@ -1906,6 +1906,14 @@ public partial class XlsxWriter {
         return XlsxWriter.AbsCellRef(sheetName, r0, c0) + ":$" + A1.ColumnName(c1) + "$" + (r1 + 1).ToString();
     }
 
+    private static void AppendChartAxisScaling(StringBuilder sb, double logBase, bool reversed) {
+        sb.Append("<c:scaling>");
+        if (logBase >= 2.0 && logBase <= 1000.0) {
+            sb.Append("<c:logBase val=\"" + NumText.Encode(logBase) + "\"/>");
+        }
+        sb.Append("<c:orientation val=\"" + (reversed ? "maxMin" : "minMax") + "\"/></c:scaling>");
+    }
+
     private string BuildChartPartXml(Sheet sh, SheetChart sc) {
         RangeRef dr = sc.dataRange.Normalized();
         int rStart = dr.minRow;
@@ -1927,6 +1935,10 @@ public partial class XlsxWriter {
         sb.Append("<c:chart>");
         if (sc.title != null && sc.title.Length > 0) {
             sb.Append("<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>" + XlsxWriter.EscText(sc.title) + "</a:t></a:r></a:p></c:rich></c:tx><c:overlay val=\"0\"/></c:title>");
+        }
+        if (sc.is3D) {
+            sb.Append("<c:view3D><c:rotX val=\"" + sc.rotX.ToString() + "\"/><c:rotY val=\""
+                + sc.rotY.ToString() + "\"/><c:rAngAx val=\"0\"/></c:view3D>");
         }
         sb.Append("<c:plotArea><c:layout/>");
         if (sc.chartKind == SheetChartKind.Combo) {
@@ -1956,47 +1968,97 @@ public partial class XlsxWriter {
             } else {
                 sb.Append("<c:lineChart><c:grouping val=\"standard\"/><c:axId val=\"1\"/><c:axId val=\"2\"/></c:lineChart>");
             }
-            sb.Append("<c:catAx><c:axId val=\"1\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"b\"/><c:crossAx val=\"2\"/></c:catAx>");
-            sb.Append("<c:valAx><c:axId val=\"2\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"l\"/><c:crossAx val=\"1\"/></c:valAx>");
+            sb.Append("<c:catAx><c:axId val=\"1\"/>");
+            XlsxWriter.AppendChartAxisScaling(sb, 0.0, sc.catReversed);
+            sb.Append("<c:delete val=\"0\"/><c:axPos val=\"b\"/><c:crossAx val=\"2\"/></c:catAx>");
+            sb.Append("<c:valAx><c:axId val=\"2\"/>");
+            XlsxWriter.AppendChartAxisScaling(sb, sc.valLogBase, sc.valReversed);
+            sb.Append("<c:delete val=\"0\"/><c:axPos val=\"l\"/><c:crossAx val=\"1\"/></c:valAx>");
             if (useSec) {
                 sb.Append("<c:catAx><c:axId val=\"3\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"1\"/><c:axPos val=\"t\"/><c:crossAx val=\"4\"/></c:catAx>");
                 sb.Append("<c:valAx><c:axId val=\"4\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"r\"/><c:crossAx val=\"3\"/><c:crosses val=\"max\"/></c:valAx>");
             }
         } else {
-            string tag = "barChart";
-            if (sc.chartKind == SheetChartKind.Line) { tag = "lineChart"; }
-            else if (sc.chartKind == SheetChartKind.Pie) { tag = "pieChart"; }
+            string tag = sc.is3D ? "bar3DChart" : "barChart";
+            if (sc.chartKind == SheetChartKind.Line) { tag = sc.is3D ? "line3DChart" : "lineChart"; }
+            else if (sc.chartKind == SheetChartKind.Pie) { tag = sc.is3D ? "pie3DChart" : "pieChart"; }
             else if (sc.chartKind == SheetChartKind.Scatter) { tag = "scatterChart"; }
-            else if (sc.chartKind == SheetChartKind.Area) { tag = "areaChart"; }
+            else if (sc.chartKind == SheetChartKind.Area) { tag = sc.is3D ? "area3DChart" : "areaChart"; }
             else if (sc.chartKind == SheetChartKind.Radar) { tag = "radarChart"; }
-            sb.Append("<c:" + tag + ">");
-            if (sc.chartKind == SheetChartKind.Bar) {
-                sb.Append("<c:barDir val=\"col\"/><c:grouping val=\"clustered\"/>");
-            } else if (sc.chartKind == SheetChartKind.Line || sc.chartKind == SheetChartKind.Area) {
-                sb.Append("<c:grouping val=\"standard\"/>");
-            } else if (sc.chartKind == SheetChartKind.Scatter) {
-                sb.Append("<c:scatterStyle val=\"lineMarker\"/>");
-            } else if (sc.chartKind == SheetChartKind.Radar) {
-                sb.Append("<c:radarStyle val=\"marker\"/>");
-            }
-            int serIdx = 0;
-            bool isScatter = sc.chartKind == SheetChartKind.Scatter;
-            for (int col = valColStart; col <= cEnd; col = col + 1) {
-                bool addTl = sc.showTrendline && serIdx == sc.trendlineSeries && sc.chartKind != SheetChartKind.Pie && sc.chartKind != SheetChartKind.Radar;
-                XlsxWriter.AppendChartSeries(sb, sh.name, rStart, dataRowStart, rEnd, cStart, col, serIdx, hasHeader, hasCat, isScatter, addTl);
-                serIdx = serIdx + 1;
-                if (sc.chartKind == SheetChartKind.Pie) { break; }
-            }
-            if (sc.chartKind != SheetChartKind.Pie) {
-                sb.Append("<c:axId val=\"1\"/><c:axId val=\"2\"/>");
-            }
-            sb.Append("</c:" + tag + ">");
-            if (sc.chartKind == SheetChartKind.Scatter) {
-                sb.Append("<c:valAx><c:axId val=\"1\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"b\"/><c:crossAx val=\"2\"/></c:valAx>");
-                sb.Append("<c:valAx><c:axId val=\"2\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"l\"/><c:crossAx val=\"1\"/></c:valAx>");
-            } else if (sc.chartKind != SheetChartKind.Pie) {
-                sb.Append("<c:catAx><c:axId val=\"1\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"b\"/><c:crossAx val=\"2\"/></c:catAx>");
-                sb.Append("<c:valAx><c:axId val=\"2\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"l\"/><c:crossAx val=\"1\"/></c:valAx>");
+            string grpVal = (sc.grouping == "stacked" || sc.grouping == "percentStacked") ? sc.grouping : "standard";
+            string barGrpVal = (sc.grouping == "stacked" || sc.grouping == "percentStacked") ? sc.grouping : "clustered";
+            int totalSer = cEnd - valColStart + 1;
+            bool useSec = sc.secondaryAxis && totalSer > 1 &&
+                sc.chartKind != SheetChartKind.Pie && sc.chartKind != SheetChartKind.Radar && sc.chartKind != SheetChartKind.Scatter;
+            if (useSec) {
+                int priEnd = cEnd - 1;
+                int serIdx = 0;
+                sb.Append("<c:" + tag + ">");
+                if (sc.chartKind == SheetChartKind.Bar) { sb.Append("<c:barDir val=\"col\"/><c:grouping val=\"" + barGrpVal + "\"/>"); }
+                else { sb.Append("<c:grouping val=\"" + grpVal + "\"/>"); }
+                for (int col = valColStart; col <= priEnd; col = col + 1) {
+                    bool addTl = sc.showTrendline && serIdx == sc.trendlineSeries;
+                    XlsxWriter.AppendChartSeries(sb, sh.name, rStart, dataRowStart, rEnd, cStart, col, serIdx, hasHeader, hasCat, false, addTl);
+                    serIdx = serIdx + 1;
+                }
+                sb.Append("<c:axId val=\"1\"/><c:axId val=\"2\"/></c:" + tag + ">");
+                sb.Append("<c:" + tag + ">");
+                if (sc.chartKind == SheetChartKind.Bar) { sb.Append("<c:barDir val=\"col\"/><c:grouping val=\"" + barGrpVal + "\"/>"); }
+                else { sb.Append("<c:grouping val=\"" + grpVal + "\"/>"); }
+                bool addTl2 = sc.showTrendline && serIdx == sc.trendlineSeries;
+                XlsxWriter.AppendChartSeries(sb, sh.name, rStart, dataRowStart, rEnd, cStart, cEnd, serIdx, hasHeader, hasCat, false, addTl2);
+                sb.Append("<c:axId val=\"3\"/><c:axId val=\"4\"/></c:" + tag + ">");
+                sb.Append("<c:catAx><c:axId val=\"1\"/>");
+                XlsxWriter.AppendChartAxisScaling(sb, 0.0, sc.catReversed);
+                sb.Append("<c:delete val=\"0\"/><c:axPos val=\"b\"/><c:crossAx val=\"2\"/></c:catAx>");
+                sb.Append("<c:valAx><c:axId val=\"2\"/>");
+                XlsxWriter.AppendChartAxisScaling(sb, sc.valLogBase, sc.valReversed);
+                sb.Append("<c:delete val=\"0\"/><c:axPos val=\"l\"/><c:crossAx val=\"1\"/></c:valAx>");
+                sb.Append("<c:catAx><c:axId val=\"3\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"1\"/><c:axPos val=\"t\"/><c:crossAx val=\"4\"/></c:catAx>");
+                sb.Append("<c:valAx><c:axId val=\"4\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"r\"/><c:crossAx val=\"3\"/><c:crosses val=\"max\"/></c:valAx>");
+            } else {
+                sb.Append("<c:" + tag + ">");
+                if (sc.chartKind == SheetChartKind.Pie && sc.is3D) {
+                    sb.Append("<c:varyColors val=\"1\"/>");
+                } else if (sc.chartKind == SheetChartKind.Bar) {
+                    sb.Append("<c:barDir val=\"col\"/><c:grouping val=\"" + barGrpVal + "\"/>");
+                } else if (sc.chartKind == SheetChartKind.Line || sc.chartKind == SheetChartKind.Area) {
+                    sb.Append("<c:grouping val=\"" + grpVal + "\"/>");
+                } else if (sc.chartKind == SheetChartKind.Scatter) {
+                    sb.Append("<c:scatterStyle val=\"lineMarker\"/>");
+                } else if (sc.chartKind == SheetChartKind.Radar) {
+                    sb.Append("<c:radarStyle val=\"marker\"/>");
+                }
+                int serIdx = 0;
+                bool isScatter = sc.chartKind == SheetChartKind.Scatter;
+                for (int col = valColStart; col <= cEnd; col = col + 1) {
+                    bool addTl = sc.showTrendline && serIdx == sc.trendlineSeries && sc.chartKind != SheetChartKind.Pie && sc.chartKind != SheetChartKind.Radar;
+                    XlsxWriter.AppendChartSeries(sb, sh.name, rStart, dataRowStart, rEnd, cStart, col, serIdx, hasHeader, hasCat, isScatter, addTl);
+                    serIdx = serIdx + 1;
+                    if (sc.chartKind == SheetChartKind.Pie) { break; }
+                }
+                if (sc.chartKind == SheetChartKind.Pie && sc.firstSliceAngle > 0) {
+                    sb.Append("<c:firstSliceAng val=\"" + (sc.firstSliceAngle % 360).ToString() + "\"/>");
+                }
+                if (sc.chartKind != SheetChartKind.Pie) {
+                    sb.Append("<c:axId val=\"1\"/><c:axId val=\"2\"/>");
+                }
+                sb.Append("</c:" + tag + ">");
+                if (sc.chartKind == SheetChartKind.Scatter) {
+                    sb.Append("<c:valAx><c:axId val=\"1\"/>");
+                    XlsxWriter.AppendChartAxisScaling(sb, sc.xLogBase, sc.xReversed);
+                    sb.Append("<c:delete val=\"0\"/><c:axPos val=\"b\"/><c:crossAx val=\"2\"/></c:valAx>");
+                    sb.Append("<c:valAx><c:axId val=\"2\"/>");
+                    XlsxWriter.AppendChartAxisScaling(sb, sc.valLogBase, sc.valReversed);
+                    sb.Append("<c:delete val=\"0\"/><c:axPos val=\"l\"/><c:crossAx val=\"1\"/></c:valAx>");
+                } else if (sc.chartKind != SheetChartKind.Pie) {
+                    sb.Append("<c:catAx><c:axId val=\"1\"/>");
+                    XlsxWriter.AppendChartAxisScaling(sb, 0.0, sc.catReversed);
+                    sb.Append("<c:delete val=\"0\"/><c:axPos val=\"b\"/><c:crossAx val=\"2\"/></c:catAx>");
+                    sb.Append("<c:valAx><c:axId val=\"2\"/>");
+                    XlsxWriter.AppendChartAxisScaling(sb, sc.valLogBase, sc.valReversed);
+                    sb.Append("<c:delete val=\"0\"/><c:axPos val=\"l\"/><c:crossAx val=\"1\"/></c:valAx>");
+                }
             }
         }
         sb.Append("</c:plotArea>");
