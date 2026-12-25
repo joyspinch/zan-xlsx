@@ -888,6 +888,11 @@ public partial class XlsxWriter {
         } else if (sheet.printErrors == 3) {
             sb.Append(" errors=\"NA\"");
         }
+        if (sheet.printComments == 1) {
+            sb.Append(" cellComments=\"atEnd\"");
+        } else if (sheet.printComments == 2) {
+            sb.Append(" cellComments=\"asDisplayed\"");
+        }
         sb.Append("/>");
         return sb.ToString();
     }

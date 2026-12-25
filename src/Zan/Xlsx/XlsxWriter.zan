@@ -595,7 +595,7 @@ public partial class XlsxWriter {
         if (poXml.Length > 0) {
             sb.Append(poXml);
         }
-        if (sheet.pageSetupModified || sheet.pageOrientation != 0 || sheet.fitToWidth > 0 || sheet.fitToHeight > 0 || sheet.pagePaperSize != 9 || sheet.pageScale != 100 || sheet.pageOrder != 0 || sheet.useFirstPageNumber || sheet.blackAndWhite || sheet.printErrors != 0 || Math.Abs(sheet.marginHeaderIn - 0.3) > 0.0001 || Math.Abs(sheet.marginFooterIn - 0.3) > 0.0001) {
+        if (sheet.pageSetupModified || sheet.pageOrientation != 0 || sheet.fitToWidth > 0 || sheet.fitToHeight > 0 || sheet.pagePaperSize != 9 || sheet.pageScale != 100 || sheet.pageOrder != 0 || sheet.useFirstPageNumber || sheet.blackAndWhite || sheet.printErrors != 0 || sheet.printComments != 0 || Math.Abs(sheet.marginHeaderIn - 0.3) > 0.0001 || Math.Abs(sheet.marginFooterIn - 0.3) > 0.0001) {
             sb.Append(this.PageMarginsXml(sheet));
             sb.Append(this.PageSetupXml(sheet));
         }

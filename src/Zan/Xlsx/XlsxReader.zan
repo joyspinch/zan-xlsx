@@ -763,6 +763,10 @@ public class XlsxReader {
         else if (pe == "dash") { sheet.printErrors = 2; }
         else if (pe == "na") { sheet.printErrors = 3; }
         else if (pe == "displayed") { sheet.printErrors = 0; }
+        string pc = el.AttrOr("cellComments", "").ToLower();
+        if (pc == "atend") { sheet.printComments = 1; }
+        else if (pc == "asdisplayed") { sheet.printComments = 2; }
+        else if (pc == "none") { sheet.printComments = 0; }
     }
 
     private void ParseHeaderFooter(XmlNode el, Sheet sheet) {
