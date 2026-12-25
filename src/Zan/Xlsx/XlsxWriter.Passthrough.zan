@@ -878,6 +878,13 @@ public partial class XlsxWriter {
         if (sheet.blackAndWhite) {
             sb.Append(" blackAndWhite=\"1\"");
         }
+        if (sheet.printErrors == 1) {
+            sb.Append(" errors=\"blank\"");
+        } else if (sheet.printErrors == 2) {
+            sb.Append(" errors=\"dash\"");
+        } else if (sheet.printErrors == 3) {
+            sb.Append(" errors=\"NA\"");
+        }
         sb.Append("/>");
         return sb.ToString();
     }
