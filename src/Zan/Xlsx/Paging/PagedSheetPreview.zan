@@ -1,0 +1,14 @@
+using System;
+using System.Threading;
+using Zan.Office.Core;
+namespace Zan.Xlsx.Paging;
+
+// 仅提供已解码行的只读访问。文件尾部仍待校验，不能将预览用作完整透视输入或另存。
+public class PagedSheetPreview : IDisposable {
+    private PagedSheet reader;
+
+    internal PagedSheetPreview(PagedSheet reader) { this.reader = reader; }
+    public int RowCount { get { return this.reader.RowCount; } }
+    public CellValue GetValue(int row, int col) { return this.reader.GetValue(row, col); }
+    public void Dispose() { this.reader.Dispose(); }
+}

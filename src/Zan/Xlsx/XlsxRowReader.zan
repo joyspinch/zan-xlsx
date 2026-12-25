@@ -9,14 +9,6 @@ using Zan.Office.Core;
 
 namespace Zan.Xlsx;
 
-// 独立的一行值快照。行号、列下标从 0 开始，行内跳过的列补 Blank，末尾不补齐。
-public class XlsxReadRow {
-    public int index;
-    public int outlineLevel;
-    public bool hidden;
-    public bool collapsed;
-    public List<CellValue> cells = new List<CellValue>();
-}
 
 public delegate bool XlsxVisitRow(XlsxReadRow row);
 public delegate bool XlsxVisitBatch(List<XlsxReadRow> rows);

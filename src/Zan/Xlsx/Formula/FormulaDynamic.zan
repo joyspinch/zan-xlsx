@@ -1234,22 +1234,6 @@ internal static class FormulaDynamic {
     }
 }
 
-// 数据清洗与商业分析工具（Headless）：删除重复项 / 分列 / 单变量求解（Goal Seek）。
-public class GoalSeekResult {
-    public bool converged;
-    public double foundValue;
-    public double achievedTarget;
-    public int iterations;
-    public string message;
-
-    public GoalSeekResult() {
-        this.converged = false;
-        this.foundValue = 0.0;
-        this.achievedTarget = 0.0;
-        this.iterations = 0;
-        this.message = "";
-    }
-}
 
 public static class XlsxDataTools {
 
@@ -1622,4 +1606,3 @@ public static class XlsxDataTools {
         return res;
     }
 }
-

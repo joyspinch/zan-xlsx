@@ -128,16 +128,3 @@ public class FormulaValue {
         return item != null ? item : FormulaValue.Blank();
     }
 }
-
-// 值种类。
-public enum FValKind {
-    Number = 0,
-    Text = 1,
-    Bool = 2,
-    Error = 3,
-    Range = 4,
-    Blank = 5,
-    Array = 6,
-    Lambda = 7,
-    Omitted = 8,
-}

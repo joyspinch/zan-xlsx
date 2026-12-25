@@ -170,21 +170,3 @@ public class FNode {
         return n;
     }
 }
-
-// AST 节点种类。
-public enum FNodeKind {
-    Number = 0,
-    Text = 1,
-    Bool = 2,
-    ErrorLit = 3,
-    CellRef = 4,
-    RangeRef = 5,
-    Unary = 6,
-    Binary = 7,
-    Call = 8,
-    NameRef = 9,
-    ArrayLit = 10,
-    StructRef = 11,
-    Blank = 12,
-    Invoke = 13,
-}
