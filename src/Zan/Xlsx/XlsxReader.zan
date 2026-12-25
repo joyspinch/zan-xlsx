@@ -755,6 +755,7 @@ public class XlsxReader {
             sheet.firstPageNumber = fpn;
         }
         sheet.useFirstPageNumber = XlsxStyles.FlagOf(el, "useFirstPageNumber");
+        sheet.blackAndWhite = XlsxStyles.FlagOf(el, "blackAndWhite");
     }
 
     private void ParseHeaderFooter(XmlNode el, Sheet sheet) {

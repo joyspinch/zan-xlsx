@@ -875,6 +875,9 @@ public partial class XlsxWriter {
             sb.Append(sheet.firstPageNumber.ToString());
             sb.Append("\" useFirstPageNumber=\"1\"");
         }
+        if (sheet.blackAndWhite) {
+            sb.Append(" blackAndWhite=\"1\"");
+        }
         sb.Append("/>");
         return sb.ToString();
     }
