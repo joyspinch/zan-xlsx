@@ -758,6 +758,7 @@ public class XlsxReader {
         }
         sheet.useFirstPageNumber = XlsxStyles.FlagOf(el, "useFirstPageNumber");
         sheet.blackAndWhite = XlsxStyles.FlagOf(el, "blackAndWhite");
+        sheet.draftQuality = XlsxStyles.FlagOf(el, "draft");
         string pe = el.AttrOr("errors", "").ToLower();
         if (pe == "blank") { sheet.printErrors = 1; }
         else if (pe == "dash") { sheet.printErrors = 2; }

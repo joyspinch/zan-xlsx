@@ -881,6 +881,9 @@ public partial class XlsxWriter {
         if (sheet.blackAndWhite) {
             sb.Append(" blackAndWhite=\"1\"");
         }
+        if (sheet.draftQuality) {
+            sb.Append(" draft=\"1\"");
+        }
         if (sheet.printErrors == 1) {
             sb.Append(" errors=\"blank\"");
         } else if (sheet.printErrors == 2) {
