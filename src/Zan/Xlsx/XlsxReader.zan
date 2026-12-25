@@ -200,6 +200,7 @@ public class XlsxReader {
 
         // 4) 样式（先于单元格——单元格 s= 引用 xf）。
         Workbook doc = new Workbook();
+        this.ReadCoreProperties(doc, rootRels);
         this.styleReader = new XlsxStyleReader();
         this.curStyles = doc.styles;
         this.xfStyleIdCache = new Dictionary<int, int>();
@@ -2346,6 +2347,26 @@ public class XlsxReader {
                     sh.tables.Add(tb);
                 }
             }
+        }
+    }
+
+    private void ReadCoreProperties(Workbook doc, XmlDocument rootRels) {
+        string corePath = this.FindTargetByType(rootRels, "core-properties");
+        if (corePath == null || corePath.Length == 0) { corePath = "docProps/core.xml"; }
+        XmlDocument coreDoc = this.TryLoadXml(corePath, false);
+        if (coreDoc == null) { return; }
+        XmlNode root = coreDoc.RootElement();
+        if (root == null || root.children == null) { return; }
+        for (int i = 0; i < root.children.Count; i = i + 1) {
+            XmlNode ch = root.children[i];
+            if (ch == null || ch.kind != 0) { continue; }
+            string ln = ch.LocalName();
+            string txt = ch.InnerText();
+            if (txt == null) { txt = ""; }
+            if (ln == "title") { doc.docTitle = txt; }
+            else if (ln == "creator") { doc.docAuthor = txt; }
+            else if (ln == "subject") { doc.docSubject = txt; }
+            else if (ln == "keywords") { doc.docKeywords = txt; }
         }
     }
 }

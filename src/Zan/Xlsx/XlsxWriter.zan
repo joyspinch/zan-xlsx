@@ -393,9 +393,13 @@ public partial class XlsxWriter {
             ct.Append("<Override PartName=\"/" + XlsxWriter.EscAttr(tablePaths[i]) +
                 "\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml\"/>");
         }
+        bool hasCore = doc.HasCoreProperties();
         ct.Append("<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>");
         if (hasStrings) {
             ct.Append("<Override PartName=\"/xl/sharedStrings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml\"/>");
+        }
+        if (hasCore) {
+            ct.Append("<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>");
         }
         ct.Append("</Types>");
         entries.Add(new ZipEntry("[Content_Types].xml", Encoding.GetBytes(ct.ToString())));
@@ -404,6 +408,9 @@ public partial class XlsxWriter {
         rootRels.Append(XlsxWriter.Head());
         rootRels.Append("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
         rootRels.Append("<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>");
+        if (hasCore) {
+            rootRels.Append("<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/>");
+        }
         rootRels.Append("</Relationships>");
         entries.Add(new ZipEntry("_rels/.rels", Encoding.GetBytes(rootRels.ToString())));
 
@@ -450,6 +457,9 @@ public partial class XlsxWriter {
             this.WriteSharedStrings(entries, "xl/sharedStrings.xml");
         }
         entries.Add(new ZipEntry("xl/workbook.xml", Encoding.GetBytes(this.WorkbookXmlWithCaches(doc, wbCacheIds, wbCacheRids))));
+        if (hasCore) {
+            entries.Add(new ZipEntry("docProps/core.xml", Encoding.GetBytes(XlsxWriter.CorePropsXml(doc))));
+        }
 
         return true;
     }
@@ -1056,14 +1066,28 @@ public partial class XlsxWriter {
                 drawRid, drawTarget, commentRid, commentTarget, hlRelIds, hlRelTargets,
                 ptRelIds, ptRelTargets, tblRelIds, tblRelTargets, extraChartEntries);
         }
+        bool rewriteCore = doc.corePropsModified;
+        bool hasCore = doc.HasCoreProperties();
+        if (rewriteCore) {
+            if (!excluded.ContainsKey("docProps/core.xml")) { excluded.Add("docProps/core.xml", true); }
+            List<OoxmlRelEntry> origRoot = OoxmlPackage.ParseRels(pkg.PartBytes(pkg.rootRelsPath));
+            if (origRoot != null) {
+                for (int i = 0; i < origRoot.Count; i = i + 1) {
+                    if (origRoot[i].tail == "core-properties" && origRoot[i].mode != "External") {
+                        string oldCore = OoxmlPackage.ResolveTarget("", origRoot[i].target);
+                        if (oldCore.Length > 0 && !excluded.ContainsKey(oldCore)) { excluded.Add(oldCore, true); }
+                    }
+                }
+            }
+        }
         List<string> passthrough = pkg.PassthroughParts(excluded);
         string ctXml = this.ContentTypesXml(doc, sheetPaths, hasStrings, extraDrawingPaths, extraChartPaths, extraCommentPaths,
-            extraPivotTablePaths, extraPivotCacheDefPaths, extraPivotCacheRecPaths, extraTablePaths, extraMediaExts);
+            extraPivotTablePaths, extraPivotCacheDefPaths, extraPivotCacheRecPaths, extraTablePaths, extraMediaExts, rewriteCore && hasCore);
         ctXml = pkg.MergeContentTypes(ctXml, passthrough, this.warnings);
         entries.Add(new ZipEntry(pkg.contentTypesPath, Encoding.GetBytes(ctXml)));
 
         // d) _rels/.rels。
-        entries.Add(new ZipEntry(pkg.rootRelsPath, Encoding.GetBytes(this.RootRelsXml())));
+        entries.Add(new ZipEntry(pkg.rootRelsPath, Encoding.GetBytes(this.RootRelsXml(rewriteCore, hasCore))));
 
         // e) xl/_rels/workbook.xml.rels。
         entries.Add(new ZipEntry(pkg.workbookRelsPath, Encoding.GetBytes(
@@ -1085,6 +1109,9 @@ public partial class XlsxWriter {
         }
         entries.Add(new ZipEntry(pkg.workbookPath, Encoding.GetBytes(
             this.WorkbookXmlWithPackage(doc, sheetPaths, sheetRids, extraWbCacheIds, extraWbCacheRids))));
+        if (rewriteCore && hasCore) {
+            entries.Add(new ZipEntry("docProps/core.xml", Encoding.GetBytes(XlsxWriter.CorePropsXml(doc))));
+        }
 
         // g) 未建模部件原样写回。
         for (int i = 0; i < passthrough.Count; i = i + 1) {
@@ -1130,7 +1157,7 @@ public partial class XlsxWriter {
     private string ContentTypesXml(Workbook doc, List<string> sheetPaths, bool hasStrings,
         List<string> drawingPaths, List<string> chartPaths, List<string> commentPaths,
         List<string> pivotTablePaths, List<string> pivotCacheDefPaths, List<string> pivotCacheRecPaths,
-        List<string> tablePaths, List<string> mediaExts) {
+        List<string> tablePaths, List<string> mediaExts, bool includeCoreProps) {
         XlsxPackage pkg = this.package;
         StringBuilder ct = new StringBuilder();
         ct.Append(XlsxWriter.Head());
@@ -1193,12 +1220,38 @@ public partial class XlsxWriter {
             ct.Append("<Override PartName=\"/" + XlsxWriter.EscAttr(ssPath) +
                 "\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml\"/>");
         }
+        if (includeCoreProps) {
+            ct.Append("<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>");
+        }
         ct.Append("</Types>");
         return ct.ToString();
     }
 
+    private static string CorePropsXml(Workbook doc) {
+        StringBuilder sb = new StringBuilder();
+        sb.Append(XlsxWriter.Head());
+        sb.Append("<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" ");
+        sb.Append("xmlns:dc=\"http://purl.org/dc/elements/1.1/\" ");
+        sb.Append("xmlns:dcterms=\"http://purl.org/dc/terms/\" ");
+        sb.Append("xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">");
+        if (doc.docTitle != null && doc.docTitle.Length > 0) {
+            sb.Append("<dc:title>" + XlsxWriter.EscAttr(doc.docTitle) + "</dc:title>");
+        }
+        if (doc.docSubject != null && doc.docSubject.Length > 0) {
+            sb.Append("<dc:subject>" + XlsxWriter.EscAttr(doc.docSubject) + "</dc:subject>");
+        }
+        if (doc.docAuthor != null && doc.docAuthor.Length > 0) {
+            sb.Append("<dc:creator>" + XlsxWriter.EscAttr(doc.docAuthor) + "</dc:creator>");
+        }
+        if (doc.docKeywords != null && doc.docKeywords.Length > 0) {
+            sb.Append("<cp:keywords>" + XlsxWriter.EscAttr(doc.docKeywords) + "</cp:keywords>");
+        }
+        sb.Append("</cp:coreProperties>");
+        return sb.ToString();
+    }
+
     // 包级 rels：officeDocument 重指向 + 原非主部件关系（docProps 等）合并。
-    private string RootRelsXml() {
+    private string RootRelsXml(bool rewriteCore, bool hasCore) {
         XlsxPackage pkg = this.package;
         List<OoxmlRelEntry> orig = OoxmlPackage.ParseRels(pkg.PartBytes(pkg.rootRelsPath));
         int baseNum = OoxmlPackage.MaxRelNumber(orig);
@@ -1208,10 +1261,16 @@ public partial class XlsxWriter {
         sb.Append("<Relationship Id=\"rId" + (baseNum + 1).ToString() +
             "\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\"" +
             " Target=\"" + XlsxWriter.EscAttr(pkg.workbookPath) + "\"/>");
+        if (rewriteCore && hasCore) {
+            sb.Append("<Relationship Id=\"rId" + (baseNum + 2).ToString() +
+                "\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\"" +
+                " Target=\"docProps/core.xml\"/>");
+        }
         if (orig != null) {
             for (int i = 0; i < orig.Count; i = i + 1) {
                 OoxmlRelEntry rel = orig[i];
                 if (rel.tail == "officeDocument") { continue; }
+                if (rewriteCore && rel.tail == "core-properties") { continue; }
                 string resolved = rel.target;
                 bool external = rel.mode == "External";
                 if (!external) {
