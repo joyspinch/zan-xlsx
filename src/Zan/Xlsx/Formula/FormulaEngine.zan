@@ -18,8 +18,8 @@ public class FormulaEngine {
     // 结果写回钩子（默认直写模型；UI 可换成命令层执行）。
     public delegate void ValueWriter(int sheetId, int row, int col, CellValue v);
 
-    public ValueWriter writeValue;
-    public ValueWriter writeSpillChild;
+    public ValueWriter? writeValue;
+    public ValueWriter? writeSpillChild;
 
     // 解析失败/环报告（每次 Rebuild/RecalcAll 清空；UI 可展示）。
     public List<string> warnings;
@@ -866,8 +866,9 @@ public class FormulaEngine {
     }
 
     private void WriteSingleCell(int sheetId, int row, int col, CellValue outp) {
-        if (this.writeValue != null) {
-            this.writeValue(sheetId, row, col, outp);
+        ValueWriter? wv = this.writeValue;
+        if (wv != null) {
+            wv(sheetId, row, col, outp);
             return;
         }
         Sheet sheet = this.doc.GetSheet(sheetId);
@@ -921,8 +922,9 @@ public class FormulaEngine {
     }
 
     private void WriteSpillChild(Sheet sheet, int row, int col, CellValue value) {
-        if (this.writeSpillChild != null) {
-            this.writeSpillChild(sheet.id, row, col, value);
+        ValueWriter? wsc = this.writeSpillChild;
+        if (wsc != null) {
+            wsc(sheet.id, row, col, value);
         } else {
             sheet.SetSpillChildValue(row, col, value);
         }

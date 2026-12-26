@@ -1489,7 +1489,7 @@ public static class XlsxDataTools {
         CellValue origVar = vs.GetCellValue(varRow, varCol);
         double x0 = (vCell != null && vCell.kind == CellValueKind.Number) ? vCell.number : 0.0;
 
-        FormulaEngine.ValueWriter savedWriter = engine.writeValue;
+        FormulaEngine.ValueWriter? savedWriter = engine.writeValue;
         engine.writeValue = null;
 
         double tol = 0.0000001;
