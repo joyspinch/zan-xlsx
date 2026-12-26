@@ -23,7 +23,7 @@ internal class XlsxStyleReader {
     public string fileDefaultFontName;
     public double fileDefaultFontSize;
     // 主题色板（null = 无 theme 部件，主题色降级为 None + warning）。
-    public XlsxTheme theme;
+    public XlsxTheme? theme;
 
     public List<XlsxFontSpec> fonts;
     public List<XlsxFillSpec> fills;
@@ -58,7 +58,7 @@ internal class XlsxStyleReader {
 
     // 解析 styles.xml。格式非法抛 XmlException（由 XlsxReader 统一转失败结果）。
     public void Parse(XmlDocument doc) {
-        XmlNode root = doc.RootElement();
+        XmlNode? root = doc.RootElement();
         if (root == null) { this.warnings.Add("styles: 无根元素，全部按默认样式处理"); return; }
         this.ParseNumFmts(root.Element("numFmts"));
         this.ParseFonts(root.Element("fonts"));
@@ -80,7 +80,7 @@ internal class XlsxStyleReader {
     // 返回的是共享实例（与 StyleTable.Get 同口径）：调用方不要就地改写，
     // StyleTable.Intern 会防御性 Clone。
     public CellStyle Resolve(int xfIndex) {
-        CellStyle cached = null;
+        CellStyle cached;
         if (this.resolved.TryGetValue(xfIndex, out cached)) { return cached; }
         CellStyle s = this.ResolveUncached(xfIndex);
         this.resolved[xfIndex] = s;
@@ -89,7 +89,7 @@ internal class XlsxStyleReader {
 
     private CellStyle ResolveUncached(int xfIndex) {
         CellStyle s = new CellStyle();
-        XlsxXfSpec xf = null;
+        XlsxXfSpec? xf = null;
         if (xfIndex >= 0 && xfIndex < this.xfs.Count) { xf = this.xfs[xfIndex]; }
         if (xf == null) {
             if (xfIndex != 0) { this.warnings.Add("styles: cellXf 下标越界 " + xfIndex.ToString() + "，按默认样式处理"); }
@@ -166,7 +166,7 @@ internal class XlsxStyleReader {
 
     // ---- 部件解析 ----
 
-    private void ParseNumFmts(XmlNode el) {
+    private void ParseNumFmts(XmlNode? el) {
         if (el == null) { return; }
         List<XmlNode> items = el.Elements("numFmt");
         for (int i = 0; i < items.Count; i = i + 1) {
@@ -183,30 +183,30 @@ internal class XlsxStyleReader {
         }
     }
 
-    private static bool BoolElem(XmlNode el) {
+    private static bool BoolElem(XmlNode? el) {
         if (el == null) { return false; }
         string v = el.AttrOr("val", "");
         if (v == "0" || v == "false" || v == "FALSE") { return false; }
         return true;
     }
 
-    private void ParseFonts(XmlNode el) {
+    private void ParseFonts(XmlNode? el) {
         if (el == null) { return; }
         List<XmlNode> items = el.Elements("font");
         for (int i = 0; i < items.Count; i = i + 1) {
             XlsxFontSpec f = new XlsxFontSpec();
             XmlNode n = items[i];
-            XmlNode sz = n.Element("sz");
+            XmlNode? sz = n.Element("sz");
             if (sz != null) {
                 double v = 0.0;
                 if (NumText.TryParse(sz.AttrOr("val", sz.AttrOr("v", "")), out v)) { f.size = v; }
             }
-            XmlNode name = n.Element("name");
+            XmlNode? name = n.Element("name");
             if (name != null) { f.name = name.AttrOr("val", name.AttrOr("v", "")); }
             if (XlsxStyleReader.BoolElem(n.Element("b"))) { f.bold = true; }
             if (XlsxStyleReader.BoolElem(n.Element("i"))) { f.italic = true; }
             if (XlsxStyleReader.BoolElem(n.Element("strike"))) { f.strikeout = true; }
-            XmlNode u = n.Element("u");
+            XmlNode? u = n.Element("u");
             if (u != null) { f.underline = XlsxStyles.UnderlineOf(u.AttrOr("val", "")); }
             f.color = XlsxStyles.ColorOf(n.Element("color"), this.warnings, this.theme);
             this.fonts.Add(f);
@@ -218,18 +218,18 @@ internal class XlsxStyleReader {
         }
     }
 
-    private void ParseFills(XmlNode el) {
+    private void ParseFills(XmlNode? el) {
         if (el == null) { return; }
         List<XmlNode> items = el.Elements("fill");
         for (int i = 0; i < items.Count; i = i + 1) {
             XlsxFillSpec f = new XlsxFillSpec();
-            XmlNode pf = items[i].Element("patternFill");
+            XmlNode? pf = items[i].Element("patternFill");
             if (pf != null) {
                 f.patternType = pf.AttrOr("patternType", "");
                 f.fgColor = XlsxStyles.ColorOf(pf.Element("fgColor"), this.warnings, this.theme);
                 f.bgColor = XlsxStyles.ColorOf(pf.Element("bgColor"), this.warnings, this.theme);
             }
-            XmlNode gf = items[i].Element("gradientFill");
+            XmlNode? gf = items[i].Element("gradientFill");
             if (gf != null) {
                 f.gradient = true;
                 double deg = 0.0;
@@ -294,7 +294,7 @@ internal class XlsxStyleReader {
         return Argb.None();
     }
 
-    private void ParseBorders(XmlNode el) {
+    private void ParseBorders(XmlNode? el) {
         if (el == null) { return; }
         List<XmlNode> items = el.Elements("border");
         for (int i = 0; i < items.Count; i = i + 1) {
@@ -308,7 +308,7 @@ internal class XlsxStyleReader {
         }
     }
 
-    private void ParseBorderSide(XmlNode n, out BorderStyle style, out Argb color) {
+    private void ParseBorderSide(XmlNode? n, out BorderStyle style, out Argb color) {
         style = BorderStyle.None;
         color = Argb.None();
         if (n == null) { return; }
@@ -316,7 +316,7 @@ internal class XlsxStyleReader {
         color = XlsxStyles.ColorOf(n.Element("color"), this.warnings, this.theme);
     }
 
-    private void ParseCellXfs(XmlNode el) {
+    private void ParseCellXfs(XmlNode? el) {
         if (el == null) { return; }
         List<XmlNode> items = el.Elements("xf");
         for (int i = 0; i < items.Count; i = i + 1) {
@@ -327,7 +327,7 @@ internal class XlsxStyleReader {
             if (NumText.TryParseInt(n.AttrOr("fontId", "0"), out v) && v >= 0) { xf.fontId = v; }
             if (NumText.TryParseInt(n.AttrOr("fillId", "0"), out v) && v >= 0) { xf.fillId = v; }
             if (NumText.TryParseInt(n.AttrOr("borderId", "0"), out v) && v >= 0) { xf.borderId = v; }
-            XmlNode al = n.Element("alignment");
+            XmlNode? al = n.Element("alignment");
             if (al != null) {
                 xf.horizontal = XlsxStyles.HAlignOf(al.AttrOr("horizontal", ""));
                 xf.vertical = XlsxStyles.VAlignOf(al.AttrOr("vertical", ""));
@@ -337,7 +337,7 @@ internal class XlsxStyleReader {
                 int ind = 0;
                 if (NumText.TryParseInt(al.AttrOr("indent", "0"), out ind)) { xf.indent = ind; }
             }
-            XmlNode prot = n.Element("protection");
+            XmlNode? prot = n.Element("protection");
             if (prot != null) {
                 string lk = prot.AttrOr("locked", "1").ToLower();
                 if (lk == "0" || lk == "false") { xf.locked = false; }
@@ -347,21 +347,21 @@ internal class XlsxStyleReader {
         }
     }
 
-    private void ParseDxfs(XmlNode el) {
+    private void ParseDxfs(XmlNode? el) {
         if (el == null) { return; }
         List<XmlNode> items = el.Elements("dxf");
         for (int i = 0; i < items.Count; i = i + 1) {
             XmlNode dxf = items[i];
             int fontCol = 0;
             int fillCol = 0;
-            XmlNode fn = dxf.Element("font");
+            XmlNode? fn = dxf.Element("font");
             if (fn != null) {
                 Argb fc = XlsxStyles.ColorOf(fn.Element("color"), this.warnings, this.theme);
                 if (!fc.IsNone()) { fontCol = fc.value; }
             }
-            XmlNode fl = dxf.Element("fill");
+            XmlNode? fl = dxf.Element("fill");
             if (fl != null) {
-                XmlNode pf = fl.Element("patternFill");
+                XmlNode? pf = fl.Element("patternFill");
                 if (pf != null) {
                     Argb bg = XlsxStyles.ColorOf(pf.Element("bgColor"), this.warnings, this.theme);
                     if (!bg.IsNone()) { fillCol = bg.value; }

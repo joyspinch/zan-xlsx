@@ -32,14 +32,14 @@ internal static class XlsxPivotCodec {
     public static XlsxPivotCacheInfo ParseCacheDef(XmlNode root, Workbook doc, int cacheId) {
         XlsxPivotCacheInfo info = new XlsxPivotCacheInfo(cacheId);
         if (root == null) { return info; }
-        XmlNode cs = root.Element("cacheSource");
+        XmlNode? cs = root.Element("cacheSource");
         if (cs != null) {
-            XmlNode ws = cs.Element("worksheetSource");
+            XmlNode? ws = cs.Element("worksheetSource");
             if (ws != null) {
                 string shName = ws.AttrOr("sheet", "");
                 info.sourceSheetName = shName;
                 if (doc != null && shName != "") {
-                    Sheet src = doc.GetSheetByName(shName);
+                    Sheet? src = doc.GetSheetByName(shName);
                     if (src != null) { info.sourceSheetId = src.id; }
                 }
                 string refAttr = ws.AttrOr("ref", "");
@@ -49,17 +49,18 @@ internal static class XlsxPivotCodec {
                 }
             }
         }
-        XmlNode cfs = root.Element("cacheFields");
+        XmlNode? cfs = root.Element("cacheFields");
         if (cfs != null) {
             List<XmlNode> cfList = cfs.Elements("cacheField");
             for (int i = 0; i < cfList.Count; i = i + 1) {
                 XmlNode cf = cfList[i];
                 info.fieldNames.Add(cf.AttrOr("name", "Field" + (i + 1).ToString()));
                 List<string> items = new List<string>();
-                XmlNode si = cf.Element("sharedItems");
-                if (si != null && si.children != null) {
-                    for (int k = 0; k < si.children.Count; k = k + 1) {
-                        XmlNode ch = si.children[k];
+                XmlNode? si = cf.Element("sharedItems");
+                List<XmlNode>? sich = si != null ? si.children : null;
+                if (sich != null) {
+                    for (int k = 0; k < sich.Count; k = k + 1) {
+                        XmlNode ch = sich[k];
                         string ln = XmlNode.LocalNameOf(ch.name);
                         if (ln == "s" || ln == "d" || ln == "e") {
                             items.Add(ch.AttrOr("v", ""));
@@ -90,7 +91,7 @@ internal static class XlsxPivotCodec {
         return info;
     }
 
-    public static PivotTableDef ParsePivotTableDef(XmlNode root, Dictionary<int, XlsxPivotCacheInfo> caches) {
+    public static PivotTableDef? ParsePivotTableDef(XmlNode? root, Dictionary<int, XlsxPivotCacheInfo>? caches) {
         if (root == null) { return null; }
         string name = root.AttrOr("name", "PivotTable1");
         int cacheId = 1;
@@ -98,11 +99,14 @@ internal static class XlsxPivotCodec {
         if (NumText.TryParseInt(root.AttrOr("cacheId", "1"), out parsedCid) && parsedCid > 0) {
             cacheId = parsedCid;
         }
-        XlsxPivotCacheInfo cache = null;
-        if (caches != null) { caches.TryGetValue(cacheId, out cache); }
+        XlsxPivotCacheInfo? cache = null;
+        if (caches != null) {
+            XlsxPivotCacheInfo found;
+            if (caches.TryGetValue(cacheId, out found)) { cache = found; }
+        }
 
         RangeRef loc = RangeRef.Cell(0, 0);
-        XmlNode locEl = root.Element("location");
+        XmlNode? locEl = root.Element("location");
         if (locEl != null) {
             string refAttr = locEl.AttrOr("ref", "A1");
             RangeRef parsedLoc = RangeRef.Cell(0, 0);
@@ -127,7 +131,7 @@ internal static class XlsxPivotCodec {
         string dc = root.AttrOr("dataCaption", "");
         if (dc != "") { pt.dataCaption = dc; }
 
-        XmlNode rfEl = root.Element("rowFields");
+        XmlNode? rfEl = root.Element("rowFields");
         if (rfEl != null) {
             List<XmlNode> flds = rfEl.Elements("field");
             for (int i = 0; i < flds.Count; i = i + 1) {
@@ -138,7 +142,7 @@ internal static class XlsxPivotCodec {
             }
         }
 
-        XmlNode cfEl = root.Element("colFields");
+        XmlNode? cfEl = root.Element("colFields");
         if (cfEl != null) {
             List<XmlNode> flds = cfEl.Elements("field");
             for (int i = 0; i < flds.Count; i = i + 1) {
@@ -149,7 +153,7 @@ internal static class XlsxPivotCodec {
             }
         }
 
-        XmlNode dfEl = root.Element("dataFields");
+        XmlNode? dfEl = root.Element("dataFields");
         if (dfEl != null) {
             List<XmlNode> dfs = dfEl.Elements("dataField");
             for (int i = 0; i < dfs.Count; i = i + 1) {
@@ -165,14 +169,14 @@ internal static class XlsxPivotCodec {
         }
 
         // 读取字段隐藏项过滤（pivotFields/pivotField/items/item[@h="1"]）。
-        XmlNode pfsEl = root.Element("pivotFields");
+        XmlNode? pfsEl = root.Element("pivotFields");
         if (pfsEl != null && cache != null) {
             List<XmlNode> pfs = pfsEl.Elements("pivotField");
             for (int fi = 0; fi < pfs.Count; fi = fi + 1) {
-                XmlNode itemsEl = pfs[fi].Element("items");
+                XmlNode? itemsEl = pfs[fi].Element("items");
                 if (itemsEl == null) { continue; }
                 List<XmlNode> its = itemsEl.Elements("item");
-                PivotFilterSpec spec = null;
+                PivotFilterSpec? spec = null;
                 for (int ii = 0; ii < its.Count; ii = ii + 1) {
                     if (its[ii].AttrOr("h", "0") == "1") {
                         int xIdx = 0;
@@ -192,7 +196,7 @@ internal static class XlsxPivotCodec {
         return pt;
     }
 
-    private static int ComputeCacheRecordCount(Sheet srcSheet, RangeRef sr, int nFields) {
+    private static int ComputeCacheRecordCount(Sheet? srcSheet, RangeRef sr, int nFields) {
         int endRow = sr.maxRow;
         if (srcSheet != null && endRow > srcSheet.maxRow) { endRow = srcSheet.maxRow; }
         int nRecords = (srcSheet != null && endRow > sr.minRow) ? (endRow - sr.minRow) : 0;
@@ -204,10 +208,10 @@ internal static class XlsxPivotCodec {
 
     // 按单元格类型分类提取字段唯一共享项（0=Blank<m/>, 1=Number<n>, 2=Bool<b>, 3=Text<s>, 4=Error<e>），
     // 确保 pivotCacheDefinition <sharedItems> 与 pivotCacheRecords <x v="idx"/> 索引完全一致。
-    private static void CollectFieldSharedTyped(Workbook doc, PivotTableDef pt, int fi,
+    private static void CollectFieldSharedTyped(Workbook? doc, PivotTableDef pt, int fi,
         List<int> outKinds, List<string> outVals, List<string> outDisp, Dictionary<string, int> outKeyToIdx) {
         Dictionary<string, bool> seenDisp = new Dictionary<string, bool>();
-        Sheet srcSheet = doc != null ? doc.GetSheet(pt.sourceSheetId) : null;
+        Sheet? srcSheet = doc != null ? doc.GetSheet(pt.sourceSheetId) : null;
         if (srcSheet == null && doc != null && pt.sourceSheetName != "") {
             srcSheet = doc.GetSheetByName(pt.sourceSheetName);
         }
@@ -217,7 +221,7 @@ internal static class XlsxPivotCodec {
         if (srcSheet != null && nRecords > 0) {
             int endRow = sr.minRow + nRecords;
             for (int r = sr.minRow + 1; r <= endRow; r = r + 1) {
-                Cell cell = srcSheet.GetCell(r, sr.minCol + fi);
+                Cell? cell = srcSheet.GetCell(r, sr.minCol + fi);
                 int k = 0;
                 string v = "";
                 if (cell == null || cell.kind == CellValueKind.Blank) {
@@ -272,7 +276,7 @@ internal static class XlsxPivotCodec {
         }
     }
 
-    private static List<string> CollectFieldSharedItems(Workbook doc, PivotTableDef pt, int fi) {
+    private static List<string> CollectFieldSharedItems(Workbook? doc, PivotTableDef pt, int fi) {
         List<int> kinds = new List<int>();
         List<string> vals = new List<string>();
         List<string> disp = new List<string>();
@@ -281,7 +285,7 @@ internal static class XlsxPivotCodec {
         return disp;
     }
 
-    private static PivotFilterSpec FindFilterSpec(PivotTableDef pt, int fi) {
+    private static PivotFilterSpec? FindFilterSpec(PivotTableDef? pt, int fi) {
         if (pt == null || pt.pageFilters == null) { return null; }
         for (int i = 0; i < pt.pageFilters.Count; i = i + 1) {
             PivotFilterSpec pf = pt.pageFilters[i];
@@ -330,9 +334,9 @@ internal static class XlsxPivotCodec {
         return XlsxPivotCodec.BuildCacheDefXmlWithData(doc, pt, recordsRid, null, null);
     }
 
-    private static string BuildCacheDefXmlWithData(Workbook doc, PivotTableDef pt, string recordsRid,
-        List<List<int>> preKinds, List<List<string>> preVals) {
-        Sheet srcSheet = doc != null ? doc.GetSheet(pt.sourceSheetId) : null;
+    private static string BuildCacheDefXmlWithData(Workbook? doc, PivotTableDef pt, string recordsRid,
+        List<List<int>>? preKinds, List<List<string>>? preVals) {
+        Sheet? srcSheet = doc != null ? doc.GetSheet(pt.sourceSheetId) : null;
         if (srcSheet == null && doc != null && pt.sourceSheetName != "") {
             srcSheet = doc.GetSheetByName(pt.sourceSheetName);
         }
@@ -432,8 +436,8 @@ internal static class XlsxPivotCodec {
         return XlsxPivotCodec.BuildCacheRecordsXmlWithMaps(doc, pt, null);
     }
 
-    private static string BuildCacheRecordsXmlWithMaps(Workbook doc, PivotTableDef pt, List<Dictionary<string, int>> preMaps) {
-        Sheet srcSheet = doc != null ? doc.GetSheet(pt.sourceSheetId) : null;
+    private static string BuildCacheRecordsXmlWithMaps(Workbook? doc, PivotTableDef pt, List<Dictionary<string, int>>? preMaps) {
+        Sheet? srcSheet = doc != null ? doc.GetSheet(pt.sourceSheetId) : null;
         if (srcSheet == null && doc != null && pt.sourceSheetName != "") {
             srcSheet = doc.GetSheetByName(pt.sourceSheetName);
         }
@@ -468,7 +472,7 @@ internal static class XlsxPivotCodec {
             for (int r = sr.minRow + 1; r <= endRow; r = r + 1) {
                 sb.Append("<r>");
                 for (int fi = 0; fi < nFields; fi = fi + 1) {
-                    Cell cell = srcSheet.GetCell(r, sr.minCol + fi);
+                    Cell? cell = srcSheet.GetCell(r, sr.minCol + fi);
                     int k = 0;
                     string v = "";
                     if (cell == null || cell.kind == CellValueKind.Blank) {
@@ -544,7 +548,7 @@ internal static class XlsxPivotCodec {
         return XlsxPivotCodec.BuildPivotTableXmlWithDisp(doc, pt, null);
     }
 
-    private static string BuildPivotTableXmlWithDisp(Workbook doc, PivotTableDef pt, List<List<string>> preDisp) {
+    private static string BuildPivotTableXmlWithDisp(Workbook? doc, PivotTableDef pt, List<List<string>>? preDisp) {
         RangeRef sr = pt.sourceRange.Normalized();
         int nFields = sr.maxCol >= sr.minCol ? (sr.maxCol - sr.minCol + 1) : pt.fieldNames.Count;
         if (nFields < 1) { nFields = 1; }
@@ -583,7 +587,7 @@ internal static class XlsxPivotCodec {
             bool isRow = XlsxPivotCodec.ListContainsInt(pt.rowFields, fi);
             bool isCol = XlsxPivotCodec.ListContainsInt(pt.colFields, fi);
             bool isVal = XlsxPivotCodec.HasDataFieldIdx(pt.valueFields, fi);
-            PivotFilterSpec pf = XlsxPivotCodec.FindFilterSpec(pt, fi);
+            PivotFilterSpec? pf = XlsxPivotCodec.FindFilterSpec(pt, fi);
             bool isPage = pf != null && !isRow && !isCol && !isVal;
             if (isPage) { pageOnlyFields.Add(fi); }
             sb.Append("<pivotField");

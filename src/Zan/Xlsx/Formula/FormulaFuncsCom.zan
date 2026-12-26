@@ -210,7 +210,7 @@ internal static partial class FormulaFuncsCom {
         return v;
     }
 
-    private static FormulaValue NumArg(List<FormulaValue> a, int i, FormulaEval.Ctx ctx, out double num) {
+    private static FormulaValue? NumArg(List<FormulaValue> a, int i, FormulaEval.Ctx ctx, out double num) {
         num = 0.0;
         FormulaValue sv = FormulaFuncsCom.Scalar(a, i, ctx);
         if (sv.kind == FValKind.Error) { return sv; }
@@ -221,13 +221,13 @@ internal static partial class FormulaFuncsCom {
         return null;
     }
 
-    private static FormulaValue OptNumArg(List<FormulaValue> a, int i, FormulaEval.Ctx ctx, double defVal, out double num) {
+    private static FormulaValue? OptNumArg(List<FormulaValue> a, int i, FormulaEval.Ctx ctx, double defVal, out double num) {
         num = defVal;
         if (i >= a.Count || a[i] == null || a[i].kind == FValKind.Blank) { return null; }
         return FormulaFuncsCom.NumArg(a, i, ctx, out num);
     }
 
-    private static FormulaValue OptBoolArg(List<FormulaValue> a, int i, FormulaEval.Ctx ctx, bool defVal, out bool flag) {
+    private static FormulaValue? OptBoolArg(List<FormulaValue> a, int i, FormulaEval.Ctx ctx, bool defVal, out bool flag) {
         flag = defVal;
         if (i >= a.Count || a[i] == null || a[i].kind == FValKind.Blank) { return null; }
         FormulaValue sv = FormulaFuncsCom.Scalar(a, i, ctx);
@@ -239,7 +239,7 @@ internal static partial class FormulaFuncsCom {
         return null;
     }
 
-    private static FormulaValue AsText(FormulaValue sv, out string txt) {
+    private static FormulaValue? AsText(FormulaValue sv, out string txt) {
         txt = "";
         if (sv == null || sv.kind == FValKind.Blank) { return null; }
         if (sv.kind == FValKind.Error) { return sv; }
@@ -258,15 +258,14 @@ internal static partial class FormulaFuncsCom {
         return (int)Math.Floor(NumFmt.SerialFromParts(y, m, d, 0, 0, 0) + 0.5);
     }
 
-    private static FormulaValue CollectNums(List<FormulaValue> a, int startIdx, FormulaEval.Ctx ctx, List<double> dst) {
+    private static FormulaValue? CollectNums(List<FormulaValue> a, int startIdx, FormulaEval.Ctx ctx, List<double> dst) {
         for (int i = startIdx; i < a.Count; i = i + 1) {
             FormulaValue v = a[i];
             if (v == null || v.kind == FValKind.Blank) { continue; }
             if (v.kind == FValKind.Error) { return v; }
             if (v.kind == FValKind.Range || v.kind == FValKind.Array) {
-                FormulaValue err = null;
-                FormulaEval.RangeVisitor vis = null;
-                vis = delegate(FormulaValue cv) {
+                FormulaValue? err = null;
+                FormulaEval.RangeVisitor vis = delegate(FormulaValue cv) {
                     if (cv == null || cv.kind == FValKind.Blank) { return true; }
                     if (cv.kind == FValKind.Error) { err = cv; return false; }
                     if (cv.kind == FValKind.Number) { dst.Add(cv.number); }
@@ -283,13 +282,13 @@ internal static partial class FormulaFuncsCom {
         return null;
     }
 
-    private static FormulaValue CollectPairedNums(FormulaValue xArg, FormulaValue yArg, FormulaEval.Ctx ctx,
+    private static FormulaValue? CollectPairedNums(FormulaValue xArg, FormulaValue yArg, FormulaEval.Ctx ctx,
         List<double> xs, List<double> ys) {
         List<FormulaValue> xCells = new List<FormulaValue>();
         List<FormulaValue> yCells = new List<FormulaValue>();
-        FormulaValue e1 = FormulaFuncsCom.FlattenCells(xArg, ctx, xCells);
+        FormulaValue? e1 = FormulaFuncsCom.FlattenCells(xArg, ctx, xCells);
         if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.FlattenCells(yArg, ctx, yCells);
+        FormulaValue? e2 = FormulaFuncsCom.FlattenCells(yArg, ctx, yCells);
         if (e2 != null) { return e2; }
         if (xCells.Count != yCells.Count) { return FormulaValue.Er(CellError.NA, "区域尺寸不一致"); }
         for (int i = 0; i < xCells.Count; i = i + 1) {
@@ -305,12 +304,11 @@ internal static partial class FormulaFuncsCom {
         return null;
     }
 
-    private static FormulaValue FlattenCells(FormulaValue v, FormulaEval.Ctx ctx, List<FormulaValue> outList) {
+    private static FormulaValue? FlattenCells(FormulaValue v, FormulaEval.Ctx ctx, List<FormulaValue> outList) {
         if (v == null) { return null; }
         if (v.kind == FValKind.Error) { return v; }
         if (v.kind == FValKind.Range || v.kind == FValKind.Array) {
-            FormulaEval.RangeVisitor vis = null;
-            vis = delegate(FormulaValue cv) {
+            FormulaEval.RangeVisitor vis = delegate(FormulaValue cv) {
                 outList.Add(cv);
                 return true;
             };
@@ -367,7 +365,7 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnAsin(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0;
-        FormulaValue err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
+        FormulaValue? err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
         if (err != null) { return err; }
         if (x < -1.0 || x > 1.0) { return FormulaValue.Er(CellError.Num, "ASIN 参数需在 [-1,1]"); }
         return FormulaValue.Num(Math.Atan2(x, Math.Sqrt(1.0 - x * x)));
@@ -376,7 +374,7 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnAcos(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0;
-        FormulaValue err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
+        FormulaValue? err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
         if (err != null) { return err; }
         if (x < -1.0 || x > 1.0) { return FormulaValue.Er(CellError.Num, "ACOS 参数需在 [-1,1]"); }
         return FormulaValue.Num(Math.Atan2(Math.Sqrt(1.0 - x * x), x));
@@ -385,7 +383,7 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnAtan(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0;
-        FormulaValue err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
+        FormulaValue? err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
         if (err != null) { return err; }
         return FormulaValue.Num(Math.Atan2(x, 1.0));
     }
@@ -393,9 +391,9 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnAtan2(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 2) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0; double y = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
         if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out y);
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out y);
         if (e2 != null) { return e2; }
         if (x == 0.0 && y == 0.0) { return FormulaValue.Er(CellError.Div0, ""); }
         // Excel ATAN2(x_num, y_num)
@@ -405,7 +403,7 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnSinh(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0;
-        FormulaValue err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
+        FormulaValue? err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
         if (err != null) { return err; }
         double res = 0.5 * (FormulaFuncsCom.ComExp(x) - FormulaFuncsCom.ComExp(0.0 - x));
         if (FormulaFuncsCom.IsBadNum(res)) { return FormulaValue.Er(CellError.Num, ""); }
@@ -415,7 +413,7 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnCosh(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0;
-        FormulaValue err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
+        FormulaValue? err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
         if (err != null) { return err; }
         double res = 0.5 * (FormulaFuncsCom.ComExp(x) + FormulaFuncsCom.ComExp(0.0 - x));
         if (FormulaFuncsCom.IsBadNum(res)) { return FormulaValue.Er(CellError.Num, ""); }
@@ -425,7 +423,7 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnTanh(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0;
-        FormulaValue err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
+        FormulaValue? err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
         if (err != null) { return err; }
         if (x > 30.0) { return FormulaValue.Num(1.0); }
         if (x < -30.0) { return FormulaValue.Num(-1.0); }
@@ -437,7 +435,7 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnAsinh(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0;
-        FormulaValue err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
+        FormulaValue? err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
         if (err != null) { return err; }
         double ax = Math.Abs(x);
         double res = FormulaFuncsCom.ComLn(ax + Math.Sqrt(ax * ax + 1.0));
@@ -447,7 +445,7 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnAcosh(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0;
-        FormulaValue err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
+        FormulaValue? err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
         if (err != null) { return err; }
         if (x < 1.0) { return FormulaValue.Er(CellError.Num, ""); }
         return FormulaValue.Num(FormulaFuncsCom.ComLn(x + Math.Sqrt(x * x - 1.0)));
@@ -456,7 +454,7 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnAtanh(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0;
-        FormulaValue err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
+        FormulaValue? err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
         if (err != null) { return err; }
         if (x <= -1.0 || x >= 1.0) { return FormulaValue.Er(CellError.Num, ""); }
         return FormulaValue.Num(0.5 * FormulaFuncsCom.ComLn((1.0 + x) / (1.0 - x)));
@@ -465,7 +463,7 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnCot(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0;
-        FormulaValue err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
+        FormulaValue? err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
         if (err != null) { return err; }
         double s = Math.Sin(x);
         if (Math.Abs(s) < 1e-15) { return FormulaValue.Er(CellError.Div0, ""); }
@@ -475,7 +473,7 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnCsc(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0;
-        FormulaValue err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
+        FormulaValue? err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
         if (err != null) { return err; }
         double s = Math.Sin(x);
         if (Math.Abs(s) < 1e-15) { return FormulaValue.Er(CellError.Div0, ""); }
@@ -485,7 +483,7 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnSec(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0;
-        FormulaValue err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
+        FormulaValue? err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
         if (err != null) { return err; }
         double c = Math.Cos(x);
         if (Math.Abs(c) < 1e-15) { return FormulaValue.Er(CellError.Div0, ""); }
@@ -495,7 +493,7 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnCoth(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0;
-        FormulaValue err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
+        FormulaValue? err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
         if (err != null) { return err; }
         if (x == 0.0) { return FormulaValue.Er(CellError.Div0, ""); }
         if (x > 30.0) { return FormulaValue.Num(1.0); }
@@ -508,7 +506,7 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnCsch(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0;
-        FormulaValue err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
+        FormulaValue? err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
         if (err != null) { return err; }
         if (x == 0.0) { return FormulaValue.Er(CellError.Div0, ""); }
         double sh = 0.5 * (FormulaFuncsCom.ComExp(x) - FormulaFuncsCom.ComExp(0.0 - x));
@@ -518,7 +516,7 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnSech(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0;
-        FormulaValue err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
+        FormulaValue? err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
         if (err != null) { return err; }
         if (Math.Abs(x) > 700.0) { return FormulaValue.Num(0.0); }
         double ch = 0.5 * (FormulaFuncsCom.ComExp(x) + FormulaFuncsCom.ComExp(0.0 - x));
@@ -528,7 +526,7 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnSqrtPi(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0;
-        FormulaValue err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
+        FormulaValue? err = FormulaFuncsCom.NumArg(a, 0, ctx, out x);
         if (err != null) { return err; }
         if (x < 0.0) { return FormulaValue.Er(CellError.Num, ""); }
         return FormulaValue.Num(Math.Sqrt(x * FormulaFuncsCom.PiVal));
@@ -550,9 +548,9 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnCombin(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 2) { return FormulaValue.Er(CellError.Value, ""); }
         double dn = 0.0; double dk = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out dn);
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out dn);
         if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out dk);
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out dk);
         if (e2 != null) { return e2; }
         if (dn < 0.0 || dk < 0.0 || dn < dk || dn > 1000000000.0) { return FormulaValue.Er(CellError.Num, ""); }
         int n = (int)Math.Floor(dn);
@@ -566,9 +564,9 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnCombina(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 2) { return FormulaValue.Er(CellError.Value, ""); }
         double dn = 0.0; double dk = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out dn);
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out dn);
         if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out dk);
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out dk);
         if (e2 != null) { return e2; }
         if (dn < 0.0 || dk < 0.0 || dn + dk > 1000000000.0) { return FormulaValue.Er(CellError.Num, ""); }
         int n = (int)Math.Floor(dn);
@@ -584,9 +582,9 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnPermut(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 2) { return FormulaValue.Er(CellError.Value, ""); }
         double dn = 0.0; double dk = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out dn);
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out dn);
         if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out dk);
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out dk);
         if (e2 != null) { return e2; }
         if (dn < 0.0 || dk < 0.0 || dn < dk || dn > 1000000000.0) { return FormulaValue.Er(CellError.Num, ""); }
         int n = (int)Math.Floor(dn);
@@ -603,9 +601,9 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnPermutationA(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 2) { return FormulaValue.Er(CellError.Value, ""); }
         double dn = 0.0; double dk = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out dn);
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out dn);
         if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out dk);
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out dk);
         if (e2 != null) { return e2; }
         if (dn < 0.0 || dk < 0.0 || dn > 1000000000.0 || dk > 1000000000.0) { return FormulaValue.Er(CellError.Num, ""); }
         int n = (int)Math.Floor(dn);
@@ -619,7 +617,7 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnFactDouble(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, ""); }
         double dn = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out dn);
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out dn);
         if (e1 != null) { return e1; }
         if (dn < -1.0 || dn > 300.0) { return FormulaValue.Er(CellError.Num, ""); }
         int n = (int)Math.Floor(dn);
@@ -636,9 +634,9 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnQuotient(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 2) { return FormulaValue.Er(CellError.Value, ""); }
         double num = 0.0; double den = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out num);
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out num);
         if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out den);
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out den);
         if (e2 != null) { return e2; }
         if (den == 0.0) { return FormulaValue.Er(CellError.Div0, ""); }
         return FormulaValue.Num(FormulaFuncsExt.TruncTowardZero(num / den));
@@ -647,7 +645,7 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnMultinomial(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 1) { return FormulaValue.Er(CellError.Value, ""); }
         List<double> nums = new List<double>();
-        FormulaValue err = FormulaFuncsCom.CollectNums(a, 0, ctx, nums);
+        FormulaValue? err = FormulaFuncsCom.CollectNums(a, 0, ctx, nums);
         if (err != null) { return err; }
         int sumN = 0;
         double denom = 1.0;
@@ -671,13 +669,13 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnSeriesSum(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 4) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0; double n = 0.0; double m = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out x); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out n); if (e2 != null) { return e2; }
-        FormulaValue e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out m); if (e3 != null) { return e3; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out x); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out n); if (e2 != null) { return e2; }
+        FormulaValue? e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out m); if (e3 != null) { return e3; }
         List<double> coeffs = new List<double>();
         List<FormulaValue> one = new List<FormulaValue>();
         one.Add(a[3]);
-        FormulaValue e4 = FormulaFuncsCom.CollectNums(one, 0, ctx, coeffs);
+        FormulaValue? e4 = FormulaFuncsCom.CollectNums(one, 0, ctx, coeffs);
         if (e4 != null) { return e4; }
         double total = 0.0;
         for (int i = 0; i < coeffs.Count; i = i + 1) {
@@ -691,9 +689,9 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnCeilingMath(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 1 || a.Count > 3) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0; double sig = 1.0; double mode = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out x); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 1.0, out sig); if (e2 != null) { return e2; }
-        FormulaValue e3 = FormulaFuncsCom.OptNumArg(a, 2, ctx, 0.0, out mode); if (e3 != null) { return e3; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out x); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 1.0, out sig); if (e2 != null) { return e2; }
+        FormulaValue? e3 = FormulaFuncsCom.OptNumArg(a, 2, ctx, 0.0, out mode); if (e3 != null) { return e3; }
         sig = Math.Abs(sig);
         if (sig == 0.0 || x == 0.0) { return FormulaValue.Num(0.0); }
         if (x < 0.0 && mode != 0.0) {
@@ -705,9 +703,9 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnFloorMath(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 1 || a.Count > 3) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0; double sig = 1.0; double mode = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out x); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 1.0, out sig); if (e2 != null) { return e2; }
-        FormulaValue e3 = FormulaFuncsCom.OptNumArg(a, 2, ctx, 0.0, out mode); if (e3 != null) { return e3; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out x); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 1.0, out sig); if (e2 != null) { return e2; }
+        FormulaValue? e3 = FormulaFuncsCom.OptNumArg(a, 2, ctx, 0.0, out mode); if (e3 != null) { return e3; }
         sig = Math.Abs(sig);
         if (sig == 0.0 || x == 0.0) { return FormulaValue.Num(0.0); }
         if (x < 0.0 && mode != 0.0) {
@@ -719,8 +717,8 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnCeilingPrecise(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 1 || a.Count > 2) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0; double sig = 1.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out x); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 1.0, out sig); if (e2 != null) { return e2; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out x); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 1.0, out sig); if (e2 != null) { return e2; }
         sig = Math.Abs(sig);
         if (sig == 0.0 || x == 0.0) { return FormulaValue.Num(0.0); }
         return FormulaValue.Num(Math.Ceiling(x / sig) * sig);
@@ -729,8 +727,8 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnFloorPrecise(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 1 || a.Count > 2) { return FormulaValue.Er(CellError.Value, ""); }
         double x = 0.0; double sig = 1.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out x); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 1.0, out sig); if (e2 != null) { return e2; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out x); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 1.0, out sig); if (e2 != null) { return e2; }
         sig = Math.Abs(sig);
         if (sig == 0.0 || x == 0.0) { return FormulaValue.Num(0.0); }
         return FormulaValue.Num(Math.Floor(x / sig) * sig);
@@ -739,9 +737,9 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnBase(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 2 || a.Count > 3) { return FormulaValue.Er(CellError.Value, ""); }
         double dv = 0.0; double dr = 10.0; double dmin = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out dv); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out dr); if (e2 != null) { return e2; }
-        FormulaValue e3 = FormulaFuncsCom.OptNumArg(a, 2, ctx, 0.0, out dmin); if (e3 != null) { return e3; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out dv); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out dr); if (e2 != null) { return e2; }
+        FormulaValue? e3 = FormulaFuncsCom.OptNumArg(a, 2, ctx, 0.0, out dmin); if (e3 != null) { return e3; }
         long val = (long)Math.Floor(dv);
         int radix = (int)Math.Floor(dr);
         int minLen = (int)Math.Floor(dmin);
@@ -777,10 +775,10 @@ internal static partial class FormulaFuncsCom {
         if (a.Count != 2) { return FormulaValue.Er(CellError.Value, ""); }
         FormulaValue sv = FormulaFuncsCom.Scalar(a, 0, ctx);
         string rawTxt = "";
-        FormulaValue e0 = FormulaFuncsCom.AsText(sv, out rawTxt); if (e0 != null) { return e0; }
+        FormulaValue? e0 = FormulaFuncsCom.AsText(sv, out rawTxt); if (e0 != null) { return e0; }
         string text = rawTxt.Trim().ToUpper();
         double dr = 10.0;
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out dr);
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out dr);
         if (e2 != null) { return e2; }
         int radix = (int)Math.Floor(dr);
         if (radix < 2 || radix > 36 || text.Length == 0 || text.Length > 255) {
@@ -801,7 +799,7 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnRoman(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 1 || a.Count > 2) { return FormulaValue.Er(CellError.Value, ""); }
         double dn = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out dn); if (e1 != null) { return e1; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out dn); if (e1 != null) { return e1; }
         int n = (int)Math.Floor(dn);
         if (n < 0 || n > 3999) { return FormulaValue.Er(CellError.Value, ""); }
         if (n == 0) { return FormulaValue.Txt(""); }
@@ -832,7 +830,7 @@ internal static partial class FormulaFuncsCom {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, ""); }
         FormulaValue sv = FormulaFuncsCom.Scalar(a, 0, ctx);
         string rawTxt = "";
-        FormulaValue e0 = FormulaFuncsCom.AsText(sv, out rawTxt); if (e0 != null) { return e0; }
+        FormulaValue? e0 = FormulaFuncsCom.AsText(sv, out rawTxt); if (e0 != null) { return e0; }
         string s = rawTxt.Trim().ToUpper();
         if (s == "") { return FormulaValue.Num(0.0); }
         bool neg = false;
@@ -850,10 +848,10 @@ internal static partial class FormulaFuncsCom {
 
     // ---- 2. 工程位运算与进制转换 ----
 
-    private static FormulaValue BitIntArg(List<FormulaValue> a, int idx, FormulaEval.Ctx ctx, out long val) {
+    private static FormulaValue? BitIntArg(List<FormulaValue> a, int idx, FormulaEval.Ctx ctx, out long val) {
         val = 0L;
         double dv = 0.0;
-        FormulaValue err = FormulaFuncsCom.NumArg(a, idx, ctx, out dv);
+        FormulaValue? err = FormulaFuncsCom.NumArg(a, idx, ctx, out dv);
         if (err != null) { return err; }
         if (dv < 0.0 || dv >= 281474976710656.0 || dv != Math.Floor(dv)) {
             return FormulaValue.Er(CellError.Num, "");
@@ -865,24 +863,24 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnBitAnd(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 2) { return FormulaValue.Er(CellError.Value, ""); }
         long x = 0L; long y = 0L;
-        FormulaValue e1 = FormulaFuncsCom.BitIntArg(a, 0, ctx, out x); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.BitIntArg(a, 1, ctx, out y); if (e2 != null) { return e2; }
+        FormulaValue? e1 = FormulaFuncsCom.BitIntArg(a, 0, ctx, out x); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.BitIntArg(a, 1, ctx, out y); if (e2 != null) { return e2; }
         return FormulaValue.Num((double)(x & y));
     }
 
     private static FormulaValue FnBitOr(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 2) { return FormulaValue.Er(CellError.Value, ""); }
         long x = 0L; long y = 0L;
-        FormulaValue e1 = FormulaFuncsCom.BitIntArg(a, 0, ctx, out x); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.BitIntArg(a, 1, ctx, out y); if (e2 != null) { return e2; }
+        FormulaValue? e1 = FormulaFuncsCom.BitIntArg(a, 0, ctx, out x); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.BitIntArg(a, 1, ctx, out y); if (e2 != null) { return e2; }
         return FormulaValue.Num((double)(x | y));
     }
 
     private static FormulaValue FnBitXor(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 2) { return FormulaValue.Er(CellError.Value, ""); }
         long x = 0L; long y = 0L;
-        FormulaValue e1 = FormulaFuncsCom.BitIntArg(a, 0, ctx, out x); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.BitIntArg(a, 1, ctx, out y); if (e2 != null) { return e2; }
+        FormulaValue? e1 = FormulaFuncsCom.BitIntArg(a, 0, ctx, out x); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.BitIntArg(a, 1, ctx, out y); if (e2 != null) { return e2; }
         return FormulaValue.Num((double)(x ^ y));
     }
 
@@ -902,8 +900,8 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnBitLShift(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 2) { return FormulaValue.Er(CellError.Value, ""); }
         long x = 0L; double ds = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.BitIntArg(a, 0, ctx, out x); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out ds); if (e2 != null) { return e2; }
+        FormulaValue? e1 = FormulaFuncsCom.BitIntArg(a, 0, ctx, out x); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out ds); if (e2 != null) { return e2; }
         int sh = (int)Math.Floor(ds);
         if (sh < -53 || sh > 53) { return FormulaValue.Er(CellError.Num, ""); }
         return sh >= 0 ? FormulaFuncsCom.BitShiftLeftChecked(x, sh) : FormulaFuncsCom.BitShiftRightChecked(x, 0 - sh);
@@ -912,8 +910,8 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnBitRShift(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 2) { return FormulaValue.Er(CellError.Value, ""); }
         long x = 0L; double ds = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.BitIntArg(a, 0, ctx, out x); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out ds); if (e2 != null) { return e2; }
+        FormulaValue? e1 = FormulaFuncsCom.BitIntArg(a, 0, ctx, out x); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out ds); if (e2 != null) { return e2; }
         int sh = (int)Math.Floor(ds);
         if (sh < -53 || sh > 53) { return FormulaValue.Er(CellError.Num, ""); }
         return sh >= 0 ? FormulaFuncsCom.BitShiftRightChecked(x, sh) : FormulaFuncsCom.BitShiftLeftChecked(x, 0 - sh);
@@ -952,7 +950,7 @@ internal static partial class FormulaFuncsCom {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, ""); }
         FormulaValue sv = FormulaFuncsCom.Scalar(a, 0, ctx);
         string txt = "";
-        FormulaValue e0 = FormulaFuncsCom.AsText(sv, out txt); if (e0 != null) { return e0; }
+        FormulaValue? e0 = FormulaFuncsCom.AsText(sv, out txt); if (e0 != null) { return e0; }
         long v = 0L;
         if (!FormulaFuncsCom.ParseSignedBase(txt, 2, 10, 10, out v)) {
             return FormulaValue.Er(CellError.Num, "");
@@ -963,8 +961,8 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnDec2Bin(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 1 || a.Count > 2) { return FormulaValue.Er(CellError.Value, ""); }
         double dv = 0.0; double dp = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out dv); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 0.0, out dp); if (e2 != null) { return e2; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out dv); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 0.0, out dp); if (e2 != null) { return e2; }
         long v = (long)FormulaFuncsExt.TruncTowardZero(dv);
         int places = (int)Math.Floor(dp);
         if (v < -512L || v > 511L || places < 0 || places > 10) { return FormulaValue.Er(CellError.Num, ""); }
@@ -977,7 +975,7 @@ internal static partial class FormulaFuncsCom {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, ""); }
         FormulaValue sv = FormulaFuncsCom.Scalar(a, 0, ctx);
         string txt = "";
-        FormulaValue e0 = FormulaFuncsCom.AsText(sv, out txt); if (e0 != null) { return e0; }
+        FormulaValue? e0 = FormulaFuncsCom.AsText(sv, out txt); if (e0 != null) { return e0; }
         long v = 0L;
         if (!FormulaFuncsCom.ParseSignedBase(txt, 16, 10, 40, out v)) {
             return FormulaValue.Er(CellError.Num, "");
@@ -988,8 +986,8 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnDec2Hex(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 1 || a.Count > 2) { return FormulaValue.Er(CellError.Value, ""); }
         double dv = 0.0; double dp = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out dv); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 0.0, out dp); if (e2 != null) { return e2; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out dv); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 0.0, out dp); if (e2 != null) { return e2; }
         long v = (long)FormulaFuncsExt.TruncTowardZero(dv);
         int places = (int)Math.Floor(dp);
         if (v < -549755813888L || v > 549755813887L || places < 0 || places > 10) {
@@ -1004,7 +1002,7 @@ internal static partial class FormulaFuncsCom {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, ""); }
         FormulaValue sv = FormulaFuncsCom.Scalar(a, 0, ctx);
         string txt = "";
-        FormulaValue e0 = FormulaFuncsCom.AsText(sv, out txt); if (e0 != null) { return e0; }
+        FormulaValue? e0 = FormulaFuncsCom.AsText(sv, out txt); if (e0 != null) { return e0; }
         long v = 0L;
         if (!FormulaFuncsCom.ParseSignedBase(txt, 8, 10, 30, out v)) {
             return FormulaValue.Er(CellError.Num, "");
@@ -1015,8 +1013,8 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnDec2Oct(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 1 || a.Count > 2) { return FormulaValue.Er(CellError.Value, ""); }
         double dv = 0.0; double dp = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out dv); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 0.0, out dp); if (e2 != null) { return e2; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out dv); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 0.0, out dp); if (e2 != null) { return e2; }
         long v = (long)FormulaFuncsExt.TruncTowardZero(dv);
         int places = (int)Math.Floor(dp);
         if (v < -536870912L || v > 536870911L || places < 0 || places > 10) {
@@ -1031,9 +1029,9 @@ internal static partial class FormulaFuncsCom {
         if (a.Count < 1 || a.Count > 2) { return FormulaValue.Er(CellError.Value, ""); }
         FormulaValue sv = FormulaFuncsCom.Scalar(a, 0, ctx);
         string txt = "";
-        FormulaValue e0 = FormulaFuncsCom.AsText(sv, out txt); if (e0 != null) { return e0; }
+        FormulaValue? e0 = FormulaFuncsCom.AsText(sv, out txt); if (e0 != null) { return e0; }
         double dp = 0.0;
-        FormulaValue e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 0.0, out dp); if (e2 != null) { return e2; }
+        FormulaValue? e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 0.0, out dp); if (e2 != null) { return e2; }
         int places = (int)Math.Floor(dp);
         long v = 0L;
         if (!FormulaFuncsCom.ParseSignedBase(txt, 2, 10, 10, out v)) {
@@ -1048,9 +1046,9 @@ internal static partial class FormulaFuncsCom {
         if (a.Count < 1 || a.Count > 2) { return FormulaValue.Er(CellError.Value, ""); }
         FormulaValue sv = FormulaFuncsCom.Scalar(a, 0, ctx);
         string txt = "";
-        FormulaValue e0 = FormulaFuncsCom.AsText(sv, out txt); if (e0 != null) { return e0; }
+        FormulaValue? e0 = FormulaFuncsCom.AsText(sv, out txt); if (e0 != null) { return e0; }
         double dp = 0.0;
-        FormulaValue e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 0.0, out dp); if (e2 != null) { return e2; }
+        FormulaValue? e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 0.0, out dp); if (e2 != null) { return e2; }
         int places = (int)Math.Floor(dp);
         long v = 0L;
         if (!FormulaFuncsCom.ParseSignedBase(txt, 16, 10, 40, out v)) {
@@ -1066,16 +1064,16 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnDelta(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 1 || a.Count > 2) { return FormulaValue.Er(CellError.Value, ""); }
         double n1 = 0.0; double n2 = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out n1); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 0.0, out n2); if (e2 != null) { return e2; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out n1); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 0.0, out n2); if (e2 != null) { return e2; }
         return FormulaValue.Num(n1 == n2 ? 1.0 : 0.0);
     }
 
     private static FormulaValue FnGeStep(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 1 || a.Count > 2) { return FormulaValue.Er(CellError.Value, ""); }
         double n1 = 0.0; double step = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out n1); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 0.0, out step); if (e2 != null) { return e2; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out n1); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 0.0, out step); if (e2 != null) { return e2; }
         return FormulaValue.Num(n1 >= step ? 1.0 : 0.0);
     }
 
@@ -1084,11 +1082,11 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnNpv(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 2) { return FormulaValue.Er(CellError.Value, ""); }
         double rate = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out rate);
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out rate);
         if (e1 != null) { return e1; }
         if (rate == -1.0) { return FormulaValue.Er(CellError.Div0, ""); }
         List<double> cfs = new List<double>();
-        FormulaValue e2 = FormulaFuncsCom.CollectNums(a, 1, ctx, cfs);
+        FormulaValue? e2 = FormulaFuncsCom.CollectNums(a, 1, ctx, cfs);
         if (e2 != null) { return e2; }
         double npv = 0.0;
         double factor = 1.0;
@@ -1104,10 +1102,10 @@ internal static partial class FormulaFuncsCom {
         List<double> cfs = new List<double>();
         List<FormulaValue> one = new List<FormulaValue>();
         one.Add(a[0]);
-        FormulaValue e1 = FormulaFuncsCom.CollectNums(one, 0, ctx, cfs);
+        FormulaValue? e1 = FormulaFuncsCom.CollectNums(one, 0, ctx, cfs);
         if (e1 != null) { return e1; }
         double guess = 0.1;
-        FormulaValue e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 0.1, out guess);
+        FormulaValue? e2 = FormulaFuncsCom.OptNumArg(a, 1, ctx, 0.1, out guess);
         if (e2 != null) { return e2; }
         if (cfs.Count < 2) { return FormulaValue.Er(CellError.Num, ""); }
         bool hasPos = false; bool hasNeg = false;
@@ -1145,11 +1143,11 @@ internal static partial class FormulaFuncsCom {
         List<double> cfs = new List<double>();
         List<FormulaValue> one = new List<FormulaValue>();
         one.Add(a[0]);
-        FormulaValue e1 = FormulaFuncsCom.CollectNums(one, 0, ctx, cfs);
+        FormulaValue? e1 = FormulaFuncsCom.CollectNums(one, 0, ctx, cfs);
         if (e1 != null) { return e1; }
         double finRate = 0.0; double reinvRate = 0.0;
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out finRate); if (e2 != null) { return e2; }
-        FormulaValue e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out reinvRate); if (e3 != null) { return e3; }
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out finRate); if (e2 != null) { return e2; }
+        FormulaValue? e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out reinvRate); if (e3 != null) { return e3; }
         int n = cfs.Count;
         if (n < 2 || finRate == -1.0 || reinvRate == -1.0) { return FormulaValue.Er(CellError.Div0, ""); }
         double fvPos = 0.0;
@@ -1179,12 +1177,12 @@ internal static partial class FormulaFuncsCom {
         if (a.Count < 3 || a.Count > 6) { return FormulaValue.Er(CellError.Value, ""); }
         double nper = 0.0; double pmt = 0.0; double pv = 0.0;
         double fv = 0.0; double typD = 0.0; double guess = 0.1;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out nper); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out pmt); if (e2 != null) { return e2; }
-        FormulaValue e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out pv); if (e3 != null) { return e3; }
-        FormulaValue e4 = FormulaFuncsCom.OptNumArg(a, 3, ctx, 0.0, out fv); if (e4 != null) { return e4; }
-        FormulaValue e5 = FormulaFuncsCom.OptNumArg(a, 4, ctx, 0.0, out typD); if (e5 != null) { return e5; }
-        FormulaValue e6 = FormulaFuncsCom.OptNumArg(a, 5, ctx, 0.1, out guess); if (e6 != null) { return e6; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out nper); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out pmt); if (e2 != null) { return e2; }
+        FormulaValue? e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out pv); if (e3 != null) { return e3; }
+        FormulaValue? e4 = FormulaFuncsCom.OptNumArg(a, 3, ctx, 0.0, out fv); if (e4 != null) { return e4; }
+        FormulaValue? e5 = FormulaFuncsCom.OptNumArg(a, 4, ctx, 0.0, out typD); if (e5 != null) { return e5; }
+        FormulaValue? e6 = FormulaFuncsCom.OptNumArg(a, 5, ctx, 0.1, out guess); if (e6 != null) { return e6; }
         if (nper <= 0.0) { return FormulaValue.Er(CellError.Num, ""); }
         int typ = typD != 0.0 ? 1 : 0;
 
@@ -1220,11 +1218,11 @@ internal static partial class FormulaFuncsCom {
         if (a.Count < 3 || a.Count > 5) { return FormulaValue.Er(CellError.Value, ""); }
         double rate = 0.0; double pmt = 0.0; double pv = 0.0;
         double fv = 0.0; double typD = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out rate); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out pmt); if (e2 != null) { return e2; }
-        FormulaValue e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out pv); if (e3 != null) { return e3; }
-        FormulaValue e4 = FormulaFuncsCom.OptNumArg(a, 3, ctx, 0.0, out fv); if (e4 != null) { return e4; }
-        FormulaValue e5 = FormulaFuncsCom.OptNumArg(a, 4, ctx, 0.0, out typD); if (e5 != null) { return e5; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out rate); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out pmt); if (e2 != null) { return e2; }
+        FormulaValue? e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out pv); if (e3 != null) { return e3; }
+        FormulaValue? e4 = FormulaFuncsCom.OptNumArg(a, 3, ctx, 0.0, out fv); if (e4 != null) { return e4; }
+        FormulaValue? e5 = FormulaFuncsCom.OptNumArg(a, 4, ctx, 0.0, out typD); if (e5 != null) { return e5; }
         int typ = typD != 0.0 ? 1 : 0;
         if (rate == 0.0) {
             if (pmt == 0.0) { return FormulaValue.Er(CellError.Div0, ""); }
@@ -1263,12 +1261,12 @@ internal static partial class FormulaFuncsCom {
         if (a.Count < 4 || a.Count > 6) { return FormulaValue.Er(CellError.Value, ""); }
         double rate = 0.0; double perD = 0.0; double nper = 0.0; double pv = 0.0;
         double fv = 0.0; double typD = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out rate); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out perD); if (e2 != null) { return e2; }
-        FormulaValue e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out nper); if (e3 != null) { return e3; }
-        FormulaValue e4 = FormulaFuncsCom.NumArg(a, 3, ctx, out pv); if (e4 != null) { return e4; }
-        FormulaValue e5 = FormulaFuncsCom.OptNumArg(a, 4, ctx, 0.0, out fv); if (e5 != null) { return e5; }
-        FormulaValue e6 = FormulaFuncsCom.OptNumArg(a, 5, ctx, 0.0, out typD); if (e6 != null) { return e6; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out rate); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out perD); if (e2 != null) { return e2; }
+        FormulaValue? e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out nper); if (e3 != null) { return e3; }
+        FormulaValue? e4 = FormulaFuncsCom.NumArg(a, 3, ctx, out pv); if (e4 != null) { return e4; }
+        FormulaValue? e5 = FormulaFuncsCom.OptNumArg(a, 4, ctx, 0.0, out fv); if (e5 != null) { return e5; }
+        FormulaValue? e6 = FormulaFuncsCom.OptNumArg(a, 5, ctx, 0.0, out typD); if (e6 != null) { return e6; }
         int per = (int)Math.Floor(perD);
         int typ = typD != 0.0 ? 1 : 0;
         if (nper <= 0.0 || per < 1 || (double)per > nper) { return FormulaValue.Er(CellError.Num, ""); }
@@ -1279,12 +1277,12 @@ internal static partial class FormulaFuncsCom {
         if (a.Count < 4 || a.Count > 6) { return FormulaValue.Er(CellError.Value, ""); }
         double rate = 0.0; double perD = 0.0; double nper = 0.0; double pv = 0.0;
         double fv = 0.0; double typD = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out rate); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out perD); if (e2 != null) { return e2; }
-        FormulaValue e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out nper); if (e3 != null) { return e3; }
-        FormulaValue e4 = FormulaFuncsCom.NumArg(a, 3, ctx, out pv); if (e4 != null) { return e4; }
-        FormulaValue e5 = FormulaFuncsCom.OptNumArg(a, 4, ctx, 0.0, out fv); if (e5 != null) { return e5; }
-        FormulaValue e6 = FormulaFuncsCom.OptNumArg(a, 5, ctx, 0.0, out typD); if (e6 != null) { return e6; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out rate); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out perD); if (e2 != null) { return e2; }
+        FormulaValue? e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out nper); if (e3 != null) { return e3; }
+        FormulaValue? e4 = FormulaFuncsCom.NumArg(a, 3, ctx, out pv); if (e4 != null) { return e4; }
+        FormulaValue? e5 = FormulaFuncsCom.OptNumArg(a, 4, ctx, 0.0, out fv); if (e5 != null) { return e5; }
+        FormulaValue? e6 = FormulaFuncsCom.OptNumArg(a, 5, ctx, 0.0, out typD); if (e6 != null) { return e6; }
         int per = (int)Math.Floor(perD);
         int typ = typD != 0.0 ? 1 : 0;
         if (nper <= 0.0 || per < 1 || (double)per > nper) { return FormulaValue.Er(CellError.Num, ""); }
@@ -1297,12 +1295,12 @@ internal static partial class FormulaFuncsCom {
         if (a.Count != 6) { return FormulaValue.Er(CellError.Value, ""); }
         double rate = 0.0; double nper = 0.0; double pv = 0.0;
         double sp = 0.0; double ep = 0.0; double typD = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out rate); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out nper); if (e2 != null) { return e2; }
-        FormulaValue e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out pv); if (e3 != null) { return e3; }
-        FormulaValue e4 = FormulaFuncsCom.NumArg(a, 3, ctx, out sp); if (e4 != null) { return e4; }
-        FormulaValue e5 = FormulaFuncsCom.NumArg(a, 4, ctx, out ep); if (e5 != null) { return e5; }
-        FormulaValue e6 = FormulaFuncsCom.NumArg(a, 5, ctx, out typD); if (e6 != null) { return e6; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out rate); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out nper); if (e2 != null) { return e2; }
+        FormulaValue? e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out pv); if (e3 != null) { return e3; }
+        FormulaValue? e4 = FormulaFuncsCom.NumArg(a, 3, ctx, out sp); if (e4 != null) { return e4; }
+        FormulaValue? e5 = FormulaFuncsCom.NumArg(a, 4, ctx, out ep); if (e5 != null) { return e5; }
+        FormulaValue? e6 = FormulaFuncsCom.NumArg(a, 5, ctx, out typD); if (e6 != null) { return e6; }
         if (sp < 1.0 || ep < sp || ep > nper || ep - sp > 100000.0 || ep > 100000000.0) {
             return FormulaValue.Er(CellError.Num, "");
         }
@@ -1323,12 +1321,12 @@ internal static partial class FormulaFuncsCom {
         if (a.Count != 6) { return FormulaValue.Er(CellError.Value, ""); }
         double rate = 0.0; double nper = 0.0; double pv = 0.0;
         double sp = 0.0; double ep = 0.0; double typD = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out rate); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out nper); if (e2 != null) { return e2; }
-        FormulaValue e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out pv); if (e3 != null) { return e3; }
-        FormulaValue e4 = FormulaFuncsCom.NumArg(a, 3, ctx, out sp); if (e4 != null) { return e4; }
-        FormulaValue e5 = FormulaFuncsCom.NumArg(a, 4, ctx, out ep); if (e5 != null) { return e5; }
-        FormulaValue e6 = FormulaFuncsCom.NumArg(a, 5, ctx, out typD); if (e6 != null) { return e6; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out rate); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out nper); if (e2 != null) { return e2; }
+        FormulaValue? e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out pv); if (e3 != null) { return e3; }
+        FormulaValue? e4 = FormulaFuncsCom.NumArg(a, 3, ctx, out sp); if (e4 != null) { return e4; }
+        FormulaValue? e5 = FormulaFuncsCom.NumArg(a, 4, ctx, out ep); if (e5 != null) { return e5; }
+        FormulaValue? e6 = FormulaFuncsCom.NumArg(a, 5, ctx, out typD); if (e6 != null) { return e6; }
         if (sp < 1.0 || ep < sp || ep > nper || ep - sp > 100000.0 || ep > 100000000.0) {
             return FormulaValue.Er(CellError.Num, "");
         }
@@ -1349,10 +1347,10 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnIspmt(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 4) { return FormulaValue.Er(CellError.Value, ""); }
         double rate = 0.0; double per = 0.0; double nper = 0.0; double pv = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out rate); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out per); if (e2 != null) { return e2; }
-        FormulaValue e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out nper); if (e3 != null) { return e3; }
-        FormulaValue e4 = FormulaFuncsCom.NumArg(a, 3, ctx, out pv); if (e4 != null) { return e4; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out rate); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out per); if (e2 != null) { return e2; }
+        FormulaValue? e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out nper); if (e3 != null) { return e3; }
+        FormulaValue? e4 = FormulaFuncsCom.NumArg(a, 3, ctx, out pv); if (e4 != null) { return e4; }
         if (nper == 0.0) { return FormulaValue.Er(CellError.Div0, ""); }
         return FormulaValue.Num(pv * rate * (per / nper - 1.0));
     }
@@ -1360,9 +1358,9 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnSln(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 3) { return FormulaValue.Er(CellError.Value, ""); }
         double cost = 0.0; double salvage = 0.0; double life = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out cost); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out salvage); if (e2 != null) { return e2; }
-        FormulaValue e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out life); if (e3 != null) { return e3; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out cost); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out salvage); if (e2 != null) { return e2; }
+        FormulaValue? e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out life); if (e3 != null) { return e3; }
         if (life == 0.0) { return FormulaValue.Er(CellError.Div0, ""); }
         return FormulaValue.Num((cost - salvage) / life);
     }
@@ -1370,10 +1368,10 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnSyd(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 4) { return FormulaValue.Er(CellError.Value, ""); }
         double cost = 0.0; double salvage = 0.0; double life = 0.0; double per = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out cost); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out salvage); if (e2 != null) { return e2; }
-        FormulaValue e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out life); if (e3 != null) { return e3; }
-        FormulaValue e4 = FormulaFuncsCom.NumArg(a, 3, ctx, out per); if (e4 != null) { return e4; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out cost); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out salvage); if (e2 != null) { return e2; }
+        FormulaValue? e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out life); if (e3 != null) { return e3; }
+        FormulaValue? e4 = FormulaFuncsCom.NumArg(a, 3, ctx, out per); if (e4 != null) { return e4; }
         if (life <= 0.0 || per <= 0.0 || per > life) { return FormulaValue.Er(CellError.Num, ""); }
         return FormulaValue.Num((cost - salvage) * (life - per + 1.0) * 2.0 / (life * (life + 1.0)));
     }
@@ -1381,11 +1379,11 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnDdb(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 4 || a.Count > 5) { return FormulaValue.Er(CellError.Value, ""); }
         double cost = 0.0; double salvage = 0.0; double life = 0.0; double period = 0.0; double factor = 2.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out cost); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out salvage); if (e2 != null) { return e2; }
-        FormulaValue e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out life); if (e3 != null) { return e3; }
-        FormulaValue e4 = FormulaFuncsCom.NumArg(a, 3, ctx, out period); if (e4 != null) { return e4; }
-        FormulaValue e5 = FormulaFuncsCom.OptNumArg(a, 4, ctx, 2.0, out factor); if (e5 != null) { return e5; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out cost); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out salvage); if (e2 != null) { return e2; }
+        FormulaValue? e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out life); if (e3 != null) { return e3; }
+        FormulaValue? e4 = FormulaFuncsCom.NumArg(a, 3, ctx, out period); if (e4 != null) { return e4; }
+        FormulaValue? e5 = FormulaFuncsCom.OptNumArg(a, 4, ctx, 2.0, out factor); if (e5 != null) { return e5; }
         if (cost < 0.0 || salvage < 0.0 || life <= 0.0 || period <= 0.0 || period > life || factor <= 0.0 || period > 100000.0) {
             return FormulaValue.Er(CellError.Num, "");
         }
@@ -1406,8 +1404,8 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnEffect(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 2) { return FormulaValue.Er(CellError.Value, ""); }
         double nom = 0.0; double nperyD = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out nom); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out nperyD); if (e2 != null) { return e2; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out nom); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out nperyD); if (e2 != null) { return e2; }
         int npery = (int)Math.Floor(nperyD);
         if (nom <= 0.0 || npery < 1) { return FormulaValue.Er(CellError.Num, ""); }
         return FormulaValue.Num(Math.Pow(1.0 + nom / (double)npery, (double)npery) - 1.0);
@@ -1416,8 +1414,8 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnNominal(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 2) { return FormulaValue.Er(CellError.Value, ""); }
         double eff = 0.0; double nperyD = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out eff); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out nperyD); if (e2 != null) { return e2; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out eff); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out nperyD); if (e2 != null) { return e2; }
         int npery = (int)Math.Floor(nperyD);
         if (eff <= 0.0 || npery < 1) { return FormulaValue.Er(CellError.Num, ""); }
         return FormulaValue.Num((double)npery * (Math.Pow(1.0 + eff, 1.0 / (double)npery) - 1.0));
@@ -1426,9 +1424,9 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnPDuration(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 3) { return FormulaValue.Er(CellError.Value, ""); }
         double rate = 0.0; double pv = 0.0; double fv = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out rate); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out pv); if (e2 != null) { return e2; }
-        FormulaValue e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out fv); if (e3 != null) { return e3; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out rate); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out pv); if (e2 != null) { return e2; }
+        FormulaValue? e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out fv); if (e3 != null) { return e3; }
         if (rate <= 0.0 || pv <= 0.0 || fv <= 0.0) { return FormulaValue.Er(CellError.Num, ""); }
         return FormulaValue.Num(FormulaFuncsCom.ComLn(fv / pv) / FormulaFuncsCom.ComLn(1.0 + rate));
     }
@@ -1436,9 +1434,9 @@ internal static partial class FormulaFuncsCom {
     private static FormulaValue FnRri(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 3) { return FormulaValue.Er(CellError.Value, ""); }
         double nper = 0.0; double pv = 0.0; double fv = 0.0;
-        FormulaValue e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out nper); if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out pv); if (e2 != null) { return e2; }
-        FormulaValue e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out fv); if (e3 != null) { return e3; }
+        FormulaValue? e1 = FormulaFuncsCom.NumArg(a, 0, ctx, out nper); if (e1 != null) { return e1; }
+        FormulaValue? e2 = FormulaFuncsCom.NumArg(a, 1, ctx, out pv); if (e2 != null) { return e2; }
+        FormulaValue? e3 = FormulaFuncsCom.NumArg(a, 2, ctx, out fv); if (e3 != null) { return e3; }
         if (nper <= 0.0 || (pv == 0.0 && fv != 0.0)) { return FormulaValue.Er(CellError.Num, ""); }
         if (pv == 0.0) { return FormulaValue.Num(0.0); }
         double ratio = fv / pv;

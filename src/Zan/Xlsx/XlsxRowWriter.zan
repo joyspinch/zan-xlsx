@@ -9,14 +9,14 @@ namespace Zan.Xlsx;
 public delegate void XlsxWriteRows(XlsxRowWriter rows);
 
 public class XlsxRowWriter {
-    private XlsxArchive archive;
-    private StringBuilder xml;
+    private XlsxArchive? archive;
+    private StringBuilder? xml;
     private List<string> columns;
     private int rowCount;
     private int styleCount;
     private int row;
     private int col;
-    private string abortError;
+    private string? abortError;
 
     internal XlsxRowWriter(XlsxArchive archive, StringBuilder xml, int styles) {
         this.archive = archive;
@@ -24,11 +24,12 @@ public class XlsxRowWriter {
         this.rowCount = archive.rowCount;
         this.styleCount = styles;
         this.columns = new List<string>();
+        this.abortError = null;
         for (int i = 0; i < archive.colCount; i = i + 1) { this.columns.Add(A1.ColumnName(i)); }
     }
 
     // 在流式回调内标记中止原因，交由 Write 边界统一抛给暂存发布器清理临时文件。
-    public void Abort(string reason) {
+    public void Abort(string? reason) {
         if (this.abortError == null) {
             this.abortError = reason != null && reason != "" ? reason : "xlsx: 写入已中止";
         }
@@ -36,11 +37,14 @@ public class XlsxRowWriter {
 
     internal void Write(XlsxWriteRows output) {
         try {
-            this.xml.Append("<sheetData>");
+            StringBuilder? sb = this.xml;
+            if (sb == null) { throw new IOException("xlsx: 写入器已关闭"); }
+            sb.Append("<sheetData>");
             output(this);
-            if (this.abortError != null) { throw new IOException(this.abortError); }
+            string? err = this.abortError;
+            if (err != null) { throw new IOException(err); }
             if (this.row != this.rowCount) { throw new IOException("xlsx: 实际行数与声明不一致"); }
-            this.xml.Append("</row></sheetData>");
+            sb.Append("</row></sheetData>");
         } finally {
             this.archive = null;
             this.xml = null;
@@ -48,32 +52,48 @@ public class XlsxRowWriter {
     }
 
     public void BeginRow(int level, bool hidden, bool collapsed) {
-        if (this.xml == null || this.row >= this.rowCount || level < 0 || level > 7) {
+        StringBuilder? sb = this.xml;
+        XlsxArchive? ar = this.archive;
+        if (sb == null || ar == null || this.row >= this.rowCount || level < 0 || level > 7) {
             throw new IOException("xlsx: 行数或大纲级别无效");
         }
-        if (this.row > 0) { this.xml.Append("</row>"); }
+        if (this.row > 0) { sb.Append("</row>"); }
         this.row = this.row + 1;
         this.col = 0;
-        this.xml.Append("<row r=\"").Append(this.row).Append("\"");
-        if (level > 0) { this.xml.Append(" outlineLevel=\"").Append(level).Append("\""); }
-        if (hidden) { this.xml.Append(" hidden=\"1\""); }
-        if (collapsed) { this.xml.Append(" collapsed=\"1\""); }
-        this.xml.Append(">");
-        if (this.xml.Length >= XlsxArchive.ChunkSize) { this.archive.FlushXml(this.xml); }
+        sb.Append("<row r=\"");
+        sb.Append(this.row);
+        sb.Append("\"");
+        if (level > 0) {
+            sb.Append(" outlineLevel=\"");
+            sb.Append(level);
+            sb.Append("\"");
+        }
+        if (hidden) { sb.Append(" hidden=\"1\""); }
+        if (collapsed) { sb.Append(" collapsed=\"1\""); }
+        sb.Append(">");
+        if (sb.Length >= XlsxArchive.ChunkSize) { ar.FlushXml(sb); }
     }
 
-    public void WriteCell(CellValue value, int style) {
-        if (this.xml == null || this.row == 0 || this.col >= this.columns.Count || style < 0 || style >= this.styleCount) {
+    public void WriteCell(CellValue? value, int style) {
+        StringBuilder? sb = this.xml;
+        XlsxArchive? ar = this.archive;
+        if (sb == null || ar == null || this.row == 0 || this.col >= this.columns.Count || style < 0 || style >= this.styleCount) {
             throw new IOException("xlsx: 列或样式无效");
         }
         int index = this.col;
         this.col = index + 1;
         bool blank = value == null || value.IsBlank();
         if (blank && style == 0) { return; }
-        StringBuilder sb = this.xml;
-        sb.Append("<c r=\"").Append(this.columns[index]).Append(this.row).Append("\"");
-        if (style != 0) { sb.Append(" s=\"").Append(style).Append("\""); }
-        if (blank) { sb.Append("/>"); }
+        sb.Append("<c r=\"");
+        sb.Append(this.columns[index]);
+        sb.Append(this.row);
+        sb.Append("\"");
+        if (style != 0) {
+            sb.Append(" s=\"");
+            sb.Append(style);
+            sb.Append("\"");
+        }
+        if (value == null || value.IsBlank()) { sb.Append("/>"); }
         else if (value.kind == CellValueKind.Text) {
             sb.Append(" t=\"inlineStr\"><is>");
             XlsxWriter.AppendTextItem(sb, value.text);
@@ -81,12 +101,16 @@ public class XlsxRowWriter {
         } else if (value.kind == CellValueKind.Number) {
             string num = "";
             if (!NumText.TryEncode(value.number, out num)) { throw new IOException("xlsx: 数字不可表达"); }
-            sb.Append("><v>").Append(num).Append("</v></c>");
+            sb.Append("><v>");
+            sb.Append(num);
+            sb.Append("</v></c>");
         } else if (value.kind == CellValueKind.Bool) {
             sb.Append(value.flag ? " t=\"b\"><v>1</v></c>" : " t=\"b\"><v>0</v></c>");
         } else {
-            sb.Append(" t=\"e\"><v>").Append(XlsxWriter.EscText(CellErrorText.Display(value.error))).Append("</v></c>");
+            sb.Append(" t=\"e\"><v>");
+            sb.Append(XlsxWriter.EscText(CellErrorText.Display(value.error)));
+            sb.Append("</v></c>");
         }
-        if (sb.Length >= XlsxArchive.ChunkSize) { this.archive.FlushXml(sb); }
+        if (sb.Length >= XlsxArchive.ChunkSize) { ar.FlushXml(sb); }
     }
 }

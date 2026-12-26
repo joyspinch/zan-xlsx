@@ -70,14 +70,15 @@ public class FormulaFuncs {
 
     // 分派。未知函数 → #NAME?。
     public static FormulaValue Call(string name, List<FormulaValue> args, FormulaEval.Ctx ctx) {
-        if (ctx.funcs == null) { return FormulaValue.Er(CellError.Calc, "函数表未挂载"); }
-        FormulaValue v = ctx.funcs.Dispatch(name, args, ctx);
+        FormulaFuncs? funcs = ctx.funcs;
+        if (funcs == null) { return FormulaValue.Er(CellError.Calc, "函数表未挂载"); }
+        FormulaValue v = funcs.Dispatch(name, args, ctx);
         return v;
     }
 
     private FormulaValue Dispatch(string name, List<FormulaValue> args, FormulaEval.Ctx ctx) {
         if (name == null) { return FormulaValue.Er(CellError.Name, ""); }
-        Fn impl = null;
+        Fn impl;
         string key = FormulaFuncs.NormalizeFuncName(name);
         if (!this.table.TryGetValue(key, out impl)) {
             return FormulaValue.Er(CellError.Name, "未知函数 " + name);
@@ -103,14 +104,16 @@ public class FormulaFuncs {
         long countAll = 0;
         bool hasRangeErr = false;
         CellError rangeErrCode = CellError.None;
-        FormulaEval.RangeVisitor visit = null;
+        FormulaEval.RangeVisitor? visit = null;
 
         for (int i = 0; i < args.Count; i = i + 1) {
             FormulaValue v = args[i];
             if (v == null) { continue; }
-            if (v.kind == FValKind.Range && (v.rangeSheetIds == null || v.rangeSheetIds.Count == 0)
-                && ctx != null && ctx.doc != null && ctx.ensureCell != null) {
-                Sheet sheet = ctx.doc.GetSheet(v.rangeSheetId);
+            List<int>? vRangeSids = v.rangeSheetIds;
+            FormulaEval.CellComputer? ensure = ctx != null ? ctx.ensureCell : null;
+            if (v.kind == FValKind.Range && (vRangeSids == null || vRangeSids.Count == 0)
+                && ctx != null && ctx.doc != null && ensure != null) {
+                Sheet? sheet = ctx.doc.GetSheet(v.rangeSheetId);
                 if (sheet == null) { continue; }
                 int maxRow = sheet.maxRow;
                 int maxCol = sheet.maxCol;
@@ -129,7 +132,7 @@ public class FormulaFuncs {
                                     int oRow = Sheet.UnpackCellRow(sk);
                                     int oCol = Sheet.UnpackCellCol(sk);
                                     if (oRow < r0 || oRow > r1 || oCol < c0 || oCol > c1) {
-                                        ctx.ensureCell(sid, sheet, oRow, oCol);
+                                        ensure(sid, sheet, oRow, oCol);
                                     }
                                 }
                             }
@@ -137,13 +140,13 @@ public class FormulaFuncs {
                     }
                     bool checkSpill = sheet.spillOwners != null && sheet.spillOwners.Count > 0;
                     for (int r = r0; r <= r1; r = r + 1) {
-                        Row row = sheet.GetRow(r);
+                        Row? row = sheet.GetRow(r);
                         if (row == null || row.CellCount == 0) { continue; }
                         for (int c = c0; c <= c1; c = c + 1) {
-                            Cell cell = row.GetCell(c);
+                            Cell? cell = row.GetCell(c);
                             if (cell == null) { continue; }
                             if (cell.formula != null || checkSpill) {
-                                ctx.ensureCell(sid, sheet, r, c);
+                                ensure(sid, sheet, r, c);
                                 cell = row.GetCell(c);
                                 if (cell == null) { continue; }
                             }
@@ -174,8 +177,9 @@ public class FormulaFuncs {
                 }
             }
             if (v.kind == FValKind.Range || v.kind == FValKind.Array) {
+                FormulaEval.RangeVisitor activeVisit;
                 if (visit == null) {
-                    visit = delegate(FormulaValue rv) {
+                    activeVisit = delegate(FormulaValue rv) {
                         if (rv == null) { return true; }
                         if (rv.kind == FValKind.Number) {
                             double n = rv.number;
@@ -201,10 +205,13 @@ public class FormulaFuncs {
                         if (mode == FormulaFuncs.AggCountA) { countAll = countAll + 1; }
                         return true;
                     };
+                    visit = activeVisit;
+                } else {
+                    activeVisit = visit;
                 }
                 hasRangeErr = false;
                 rangeErrCode = CellError.None;
-                FormulaEval.RangeIteratePresent(v, ctx, visit);
+                FormulaEval.RangeIteratePresent(v, ctx, activeVisit);
                 if (hasRangeErr) {
                     return FormulaValue.Er(rangeErrCode != CellError.None ? rangeErrCode : CellError.Value, "区域含错误值");
                 }
@@ -424,12 +431,12 @@ public class FormulaFuncs {
         FormulaValue tArg = a[1];
         FormulaValue fArg = a.Count >= 3 ? a[2] : FormulaValue.Bl(false);
         if (IsArrayLike(cArg) || IsArrayLike(tArg) || IsArrayLike(fArg)) {
-            int cr = 0; int cc = 0; List<FormulaValue> cItems = null; FormulaValue cErr = null;
-            if (!FormulaEval.ToMatrixAllowScalarError(cArg, ctx, out cr, out cc, out cItems, out cErr)) { return cErr; }
-            int tr = 0; int tc = 0; List<FormulaValue> tItems = null; FormulaValue tErr = null;
-            if (!FormulaEval.ToMatrixAllowScalarError(tArg, ctx, out tr, out tc, out tItems, out tErr)) { return tErr; }
-            int fr = 0; int fc = 0; List<FormulaValue> fItems = null; FormulaValue fErr = null;
-            if (!FormulaEval.ToMatrixAllowScalarError(fArg, ctx, out fr, out fc, out fItems, out fErr)) { return fErr; }
+            int cr = 0; int cc = 0; List<FormulaValue> cItems; FormulaValue? cErr = null;
+            if (!FormulaEval.ToMatrixAllowScalarError(cArg, ctx, out cr, out cc, out cItems, out cErr)) { return cErr != null ? cErr : FormulaValue.Er(CellError.Value, ""); }
+            int tr = 0; int tc = 0; List<FormulaValue> tItems; FormulaValue? tErr = null;
+            if (!FormulaEval.ToMatrixAllowScalarError(tArg, ctx, out tr, out tc, out tItems, out tErr)) { return tErr != null ? tErr : FormulaValue.Er(CellError.Value, ""); }
+            int fr = 0; int fc = 0; List<FormulaValue> fItems; FormulaValue? fErr = null;
+            if (!FormulaEval.ToMatrixAllowScalarError(fArg, ctx, out fr, out fc, out fItems, out fErr)) { return fErr != null ? fErr : FormulaValue.Er(CellError.Value, ""); }
             int outRows = cr > tr ? cr : tr;
             if (fr > outRows) { outRows = fr; }
             int outCols = cc > tc ? cc : tc;
@@ -483,7 +490,7 @@ public class FormulaFuncs {
     private static FormulaValue FnAnd(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         bool result = true;
         bool any = false;
-        FormulaValue err = LogicFold(a, ctx, out result, out any, true);
+        FormulaValue? err = LogicFold(a, ctx, out result, out any, true);
         if (err != null) { return err; }
         if (!any) { return FormulaValue.Er(CellError.Value, "AND 无逻辑值"); }
         return FormulaValue.Bl(result);
@@ -492,14 +499,14 @@ public class FormulaFuncs {
     private static FormulaValue FnOr(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         bool result = false;
         bool any = false;
-        FormulaValue err = LogicFold(a, ctx, out result, out any, false);
+        FormulaValue? err = LogicFold(a, ctx, out result, out any, false);
         if (err != null) { return err; }
         if (!any) { return FormulaValue.Er(CellError.Value, "OR 无逻辑值"); }
         return FormulaValue.Bl(result);
     }
 
     // AND/OR 共用折叠：直接参数强转（文本只认 TRUE/FALSE），区域只取逻辑/数字格。
-    private static FormulaValue LogicFold(List<FormulaValue> a, FormulaEval.Ctx ctx, out bool result, out bool any, bool isAnd) {
+    private static FormulaValue? LogicFold(List<FormulaValue> a, FormulaEval.Ctx ctx, out bool result, out bool any, bool isAnd) {
         bool acc = isAnd;
         bool saw = false;
         List<FormulaValue> queue = new List<FormulaValue>(a);
@@ -509,9 +516,8 @@ public class FormulaFuncs {
             if (v.kind == FValKind.Range || v.kind == FValKind.Array) {
                 bool localSaw = saw;
                 bool localAcc = acc;
-                FormulaValue rangeErr = null;
-                FormulaEval.RangeVisitor visit = null;
-                visit = delegate(FormulaValue cell) {
+                FormulaValue? rangeErr = null;
+                FormulaEval.RangeVisitor visit = delegate(FormulaValue cell) {
                     if (cell == null) { return true; }
                     if (cell.kind == FValKind.Error) { rangeErr = cell; return false; }
                     if (cell.kind == FValKind.Bool) { localSaw = true; localAcc = isAnd ? (localAcc && cell.flag) : (localAcc || cell.flag); return true; }
@@ -553,10 +559,10 @@ public class FormulaFuncs {
     }
 
     public static FormulaValue BroadcastErrorFallback(FormulaValue v0, FormulaValue v1, bool naOnly, FormulaEval.Ctx ctx) {
-        int ar = 0; int ac = 0; List<FormulaValue> aItems = null; FormulaValue aErr = null;
-        if (!FormulaEval.ToMatrixAllowScalarError(v0, ctx, out ar, out ac, out aItems, out aErr)) { return aErr; }
-        int br = 0; int bc = 0; List<FormulaValue> bItems = null; FormulaValue bErr = null;
-        if (!FormulaEval.ToMatrixAllowScalarError(v1, ctx, out br, out bc, out bItems, out bErr)) { return bErr; }
+        int ar = 0; int ac = 0; List<FormulaValue> aItems; FormulaValue? aErr = null;
+        if (!FormulaEval.ToMatrixAllowScalarError(v0, ctx, out ar, out ac, out aItems, out aErr)) { return aErr != null ? aErr : FormulaValue.Er(CellError.Value, ""); }
+        int br = 0; int bc = 0; List<FormulaValue> bItems; FormulaValue? bErr = null;
+        if (!FormulaEval.ToMatrixAllowScalarError(v1, ctx, out br, out bc, out bItems, out bErr)) { return bErr != null ? bErr : FormulaValue.Er(CellError.Value, ""); }
         int outRows = ar > br ? ar : br;
         int outCols = ac > bc ? ac : bc;
         if (outRows <= 0 || outCols <= 0) { return FormulaValue.Er(CellError.Calc, "空数组"); }

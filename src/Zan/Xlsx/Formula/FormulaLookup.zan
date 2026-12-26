@@ -37,7 +37,7 @@ internal class FormulaLookup {
     }
 
     // 解析 VLOOKUP/HLOOKUP 第 4 参 [rangeLookup]：缺省为 true；空参/空格为 false；错误原样传播；非法文本报 #VALUE!。
-    private static FormulaValue ParseApproxArg(List<FormulaValue> a, FormulaEval.Ctx ctx, out bool approx) {
+    private static FormulaValue? ParseApproxArg(List<FormulaValue> a, FormulaEval.Ctx ctx, out bool approx) {
         approx = true;
         if (a.Count < 4) { return null; }
         FormulaValue v = a[3];
@@ -76,7 +76,7 @@ internal class FormulaLookup {
         int colIndex = (int)Math.Floor(colN.number);
         if (colIndex < 1) { return FormulaValue.Er(CellError.Value, "列序号 < 1"); }
         bool approx = true;
-        FormulaValue approxErr = FormulaLookup.ParseApproxArg(a, ctx, out approx);
+        FormulaValue? approxErr = FormulaLookup.ParseApproxArg(a, ctx, out approx);
         if (approxErr != null) { return approxErr; }
 
         FormulaValue table = a[1];
@@ -87,14 +87,14 @@ internal class FormulaLookup {
                 FormulaValue cell = table.GetArrayCell(r, 0);
                 if (cell == null || cell.kind == FValKind.Error || cell.kind == FValKind.Blank) { continue; }
                 if (!approx) {
-                    FormulaValue cerr = null;
+                    FormulaValue? cerr = null;
                     if (FormulaLookup.ExactCellMatch(lookup, cell, out cerr)) { hitOff = r; break; }
                     if (cerr != null) { return cerr; }
                     continue;
                 }
                 if (cell.kind != lookup.kind) { continue; }
                 int cmp = 0;
-                FormulaValue cerr2 = FormulaLookup.CompareValues(lookup, cell, out cmp);
+                FormulaValue? cerr2 = FormulaLookup.CompareValues(lookup, cell, out cmp);
                 if (cerr2 != null) { return cerr2; }
                 if (cmp >= 0) { hitOff = r; } else { break; }
             }
@@ -109,7 +109,7 @@ internal class FormulaLookup {
     private static FormulaValue ScanVertical(FormulaValue table, FormulaEval.Ctx ctx, FormulaValue lookup, bool approx, int colOffset) {
         int hitRow = 0 - 1;
         int[] rowOut = new int[1];
-        FormulaValue err = FormulaLookup.ScanRows(table, ctx, lookup, approx, rowOut);
+        FormulaValue? err = FormulaLookup.ScanRows(table, ctx, lookup, approx, rowOut);
         if (err != null) { return err; }
         hitRow = rowOut[0];
         if (hitRow < 0) { return FormulaValue.Er(CellError.NA, "VLOOKUP 未命中"); }
@@ -145,8 +145,10 @@ internal class FormulaLookup {
         string lk = FormulaLookup.ExactLookupKey(lookup);
         if (lk.Length == 0) { return 0 - 2; }
         string cacheKey = (vertical ? "V:" : "H:") + sheetId.ToString() + ":" + fixedCoord.ToString() + ":" + i0.ToString() + ":" + i1.ToString();
-        Dictionary<string, int> idxMap = null;
-        if (!ctx.lookupCache.TryGetValue(cacheKey, out idxMap) || idxMap == null) {
+        Dictionary<string, Dictionary<string, int>>? lCache = ctx.lookupCache;
+        if (lCache == null) { return 0 - 2; }
+        Dictionary<string, int> idxMap;
+        if (!lCache.TryGetValue(cacheKey, out idxMap)) {
             idxMap = new Dictionary<string, int>();
             for (int i = i0; i <= i1; i = i + 1) {
                 FormulaValue cell = vertical
@@ -166,9 +168,9 @@ internal class FormulaLookup {
     }
 
     // 首列扫描：exact → 第一个相等行；approx → 最后一个 ≤ lookup 的行（升序假定）。
-    private static FormulaValue ScanRows(FormulaValue table, FormulaEval.Ctx ctx, FormulaValue lookup, bool approx, int[] rowOut) {
+    private static FormulaValue? ScanRows(FormulaValue table, FormulaEval.Ctx ctx, FormulaValue lookup, bool approx, int[] rowOut) {
         rowOut[0] = 0 - 1;
-        Sheet sheet = ctx.doc.GetSheet(table.rangeSheetId);
+        Sheet? sheet = ctx.doc.GetSheet(table.rangeSheetId);
         int maxRow = sheet != null ? sheet.maxRow : 0 - 1;
         int r0 = FormulaLookup.Imax(table.range.minRow, 0);
         int r1 = FormulaLookup.Imin(table.range.maxRow, maxRow);
@@ -183,7 +185,7 @@ internal class FormulaLookup {
             if (cell.kind == FValKind.Error) { continue; }
             if (cell.kind == FValKind.Blank) { continue; }
             if (!approx) {
-                FormulaValue cerr = null;
+                FormulaValue? cerr = null;
                 if (FormulaLookup.ExactCellMatch(lookup, cell, out cerr)) { rowOut[0] = r; return null; }
                 if (cerr != null) { return cerr; }
                 continue;
@@ -191,7 +193,7 @@ internal class FormulaLookup {
             // Excel 近似查找忽略与 lookup 类型不一致的单元格（如数字查表首行为文本表头）。
             if (cell.kind != lookup.kind) { continue; }
             int cmp = 0;
-            FormulaValue cerr2 = FormulaLookup.CompareValues(lookup, cell, out cmp);
+            FormulaValue? cerr2 = FormulaLookup.CompareValues(lookup, cell, out cmp);
             if (cerr2 != null) { return cerr2; }
             // 近似：cell ≤ lookup 记住行；> lookup 停（升序假定）。
             if (cmp >= 0) { rowOut[0] = r; }    // lookup ≥ cell
@@ -217,7 +219,7 @@ internal class FormulaLookup {
         int rowIndex = (int)Math.Floor(rowN.number);
         if (rowIndex < 1) { return FormulaValue.Er(CellError.Value, "行序号 < 1"); }
         bool approx = true;
-        FormulaValue approxErr = FormulaLookup.ParseApproxArg(a, ctx, out approx);
+        FormulaValue? approxErr = FormulaLookup.ParseApproxArg(a, ctx, out approx);
         if (approxErr != null) { return approxErr; }
 
         FormulaValue table = a[1];
@@ -228,14 +230,14 @@ internal class FormulaLookup {
                 FormulaValue cell = table.GetArrayCell(0, c);
                 if (cell == null || cell.kind == FValKind.Error || cell.kind == FValKind.Blank) { continue; }
                 if (!approx) {
-                    FormulaValue cerr = null;
+                    FormulaValue? cerr = null;
                     if (FormulaLookup.ExactCellMatch(lookup, cell, out cerr)) { hitOff = c; break; }
                     if (cerr != null) { return cerr; }
                     continue;
                 }
                 if (cell.kind != lookup.kind) { continue; }
                 int cmp = 0;
-                FormulaValue cerr2 = FormulaLookup.CompareValues(lookup, cell, out cmp);
+                FormulaValue? cerr2 = FormulaLookup.CompareValues(lookup, cell, out cmp);
                 if (cerr2 != null) { return cerr2; }
                 if (cmp >= 0) { hitOff = c; } else { break; }
             }
@@ -243,7 +245,7 @@ internal class FormulaLookup {
             return table.GetArrayCell(rowIndex - 1, hitOff);
         }
         int hitCol = 0 - 1;
-        Sheet sheet = ctx.doc.GetSheet(table.rangeSheetId);
+        Sheet? sheet = ctx.doc.GetSheet(table.rangeSheetId);
         int maxCol = sheet != null ? sheet.maxCol : 0 - 1;
         int c0 = FormulaLookup.Imax(table.range.minCol, 0);
         int c1 = FormulaLookup.Imin(table.range.maxCol, maxCol);
@@ -258,14 +260,14 @@ internal class FormulaLookup {
                 if (cell == null) { continue; }
                 if (cell.kind == FValKind.Error || cell.kind == FValKind.Blank) { continue; }
                 if (!approx) {
-                    FormulaValue cerr = null;
+                    FormulaValue? cerr = null;
                     if (FormulaLookup.ExactCellMatch(lookup, cell, out cerr)) { hitCol = c; break; }
                     if (cerr != null) { return cerr; }
                     continue;
                 }
                 if (cell.kind != lookup.kind) { continue; }
                 int cmp = 0;
-                FormulaValue cerr2 = FormulaLookup.CompareValues(lookup, cell, out cmp);
+                FormulaValue? cerr2 = FormulaLookup.CompareValues(lookup, cell, out cmp);
                 if (cerr2 != null) { return cerr2; }
                 if (cmp >= 0) { hitCol = c; } else { break; }
             }
@@ -363,14 +365,14 @@ internal class FormulaLookup {
                 FormulaValue cell = singleCol ? table.GetArrayCell(k, 0) : table.GetArrayCell(0, k);
                 if (cell == null || cell.kind == FValKind.Error || cell.kind == FValKind.Blank) { continue; }
                 if (matchType == 0) {
-                    FormulaValue cerr = null;
+                    FormulaValue? cerr = null;
                     if (FormulaLookup.ExactCellMatch(lookup, cell, out cerr)) { hitOff = k; break; }
                     if (cerr != null) { return cerr; }
                     continue;
                 }
                 if (cell.kind != lookup.kind) { continue; }
                 int cmp = 0;
-                FormulaValue cerr2 = FormulaLookup.CompareValues(lookup, cell, out cmp);
+                FormulaValue? cerr2 = FormulaLookup.CompareValues(lookup, cell, out cmp);
                 if (cerr2 != null) { return cerr2; }
                 if (matchType == 1) {
                     if (cmp >= 0) { hitOff = k; } else { break; }
@@ -383,7 +385,7 @@ internal class FormulaLookup {
         }
         int pos = 0 - 1;
         int[] posOut = new int[1];
-        Sheet sheet = ctx.doc.GetSheet(table.rangeSheetId);
+        Sheet? sheet = ctx.doc.GetSheet(table.rangeSheetId);
         int maxRow = sheet != null ? sheet.maxRow : 0 - 1;
         int maxCol = sheet != null ? sheet.maxCol : 0 - 1;
         int i0 = 0;
@@ -407,14 +409,14 @@ internal class FormulaLookup {
                     : ctx.readCell(table.rangeSheetId, table.range.minRow, i);
                 if (cell == null || cell.kind == FValKind.Error || cell.kind == FValKind.Blank) { continue; }
                 if (matchType == 0) {
-                    FormulaValue cerr = null;
+                    FormulaValue? cerr = null;
                     if (FormulaLookup.ExactCellMatch(lookup, cell, out cerr)) { pos = i; break; }
                     if (cerr != null) { return cerr; }
                     continue;
                 }
                 if (cell.kind != lookup.kind) { continue; }
                 int cmp = 0;
-                FormulaValue cerr2 = FormulaLookup.CompareValues(lookup, cell, out cmp);
+                FormulaValue? cerr2 = FormulaLookup.CompareValues(lookup, cell, out cmp);
                 if (cerr2 != null) { return cerr2; }
                 if (matchType == 1) {
                     if (cmp >= 0) { pos = i; } else { break; }    // 升序：最后一个 ≤ lookup
@@ -436,8 +438,7 @@ internal class FormulaLookup {
         if (crit != null && crit.kind == FValKind.Error) { return crit; }
         if (crit != null && crit.kind == FValKind.Range) { crit = FormulaEval.Scalarize(crit, ctx); }
         long count = 0;
-        FormulaEval.RangeVisitor visit = null;
-        visit = delegate(FormulaValue v) {
+        FormulaEval.RangeVisitor visit = delegate(FormulaValue v) {
             if (v != null && FormulaLookup.MatchCriteria(v, crit)) { count = count + 1; }
             return true;
         };
@@ -448,8 +449,7 @@ internal class FormulaLookup {
             // 既修复 RangeIterate 截断到 maxRow 漏算空单元格的问题，又避免 A:A 全列百万次扫描。
             long presentTotal = 0;
             long presentMatch = 0;
-            FormulaEval.RangeVisitor sparseVisit = null;
-            sparseVisit = delegate(FormulaValue v) {
+            FormulaEval.RangeVisitor sparseVisit = delegate(FormulaValue v) {
                 presentTotal = presentTotal + 1;
                 if (v != null && FormulaLookup.MatchCriteria(v, crit)) { presentMatch = presentMatch + 1; }
                 return true;
@@ -488,7 +488,7 @@ internal class FormulaLookup {
         long count = 0;
         // 逐格：命中条件 → 对应 sum_range 格（sum_range 与 range 同形对齐，越界行跳过）。
         // sum_range 中超出已用包络的格必为 Blank（非 Number），反推到源区域截断可避免 A:A 全列百万次空转。
-        Sheet sumSheet = ctx.doc.GetSheet(sumRange.rangeSheetId);
+        Sheet? sumSheet = ctx.doc.GetSheet(sumRange.rangeSheetId);
         int sumMaxR = sumSheet != null ? sumSheet.maxRow : (0 - 1);
         int sumMaxC = sumSheet != null ? sumSheet.maxCol : (0 - 1);
         if (sumSheet != null && sumSheet.spillRanges != null && sumSheet.spillRanges.Count > 0) {
@@ -574,7 +574,7 @@ internal class FormulaLookup {
         if (crit.kind == FValKind.Number || crit.kind == FValKind.Bool) {
             if (v == null || v.kind == FValKind.Blank) { return false; }
             int cmp = 0;
-            FormulaValue err = FormulaLookup.CompareValues(crit, v, out cmp);
+            FormulaValue? err = FormulaLookup.CompareValues(crit, v, out cmp);
             if (err != null) { return false; }
             return cmp == 0;
         }
@@ -646,7 +646,7 @@ internal class FormulaLookup {
         return false;
     }
 
-    private static bool ExactCellMatch(FormulaValue lookup, FormulaValue cell, out FormulaValue err) {
+    private static bool ExactCellMatch(FormulaValue lookup, FormulaValue cell, out FormulaValue? err) {
         err = null;
         if (lookup.kind == FValKind.Text && (lookup.text.IndexOf("*") >= 0 || lookup.text.IndexOf("?") >= 0 || lookup.text.IndexOf("~") >= 0)) {
             return cell.kind == FValKind.Text && FormulaLookup.WildcardMatch(cell.text.ToLower(), lookup.text.ToLower());
@@ -696,7 +696,7 @@ internal class FormulaLookup {
             }
         }
         int hitIdx = 0 - 1;
-        FormulaValue ferr = FormulaLookup.XFindIndex(lookup, lArr, singleCol, matchMode, searchMode, ctx, out hitIdx);
+        FormulaValue? ferr = FormulaLookup.XFindIndex(lookup, lArr, singleCol, matchMode, searchMode, ctx, out hitIdx);
         if (ferr != null) { return ferr; }
         if (hitIdx < 0) {
             if (a.Count >= 4 && a[3] != null && a[3].kind != FValKind.Blank) {
@@ -767,7 +767,7 @@ internal class FormulaLookup {
             }
         }
         int hitIdx = 0 - 1;
-        FormulaValue ferr = FormulaLookup.XFindIndex(lookup, lArr, singleCol, matchMode, searchMode, ctx, out hitIdx);
+        FormulaValue? ferr = FormulaLookup.XFindIndex(lookup, lArr, singleCol, matchMode, searchMode, ctx, out hitIdx);
         if (ferr != null) { return ferr; }
         if (hitIdx < 0) { return FormulaValue.Er(CellError.NA, "XMATCH 未命中"); }
         return FormulaValue.Num((double)(hitIdx + 1));
@@ -781,13 +781,13 @@ internal class FormulaLookup {
         return 4;
     }
 
-    private static FormulaValue XFindIndex(FormulaValue lookup, FormulaValue lArr, bool singleCol,
+    private static FormulaValue? XFindIndex(FormulaValue lookup, FormulaValue lArr, bool singleCol,
                                            int matchMode, int searchMode, FormulaEval.Ctx ctx, out int hitIdx) {
         hitIdx = 0 - 1;
         int len = singleCol ? FormulaLookup.TableRowCount(lArr) : FormulaLookup.TableColCount(lArr);
         int effLen = len;
         if (lArr.kind == FValKind.Range && lookup.kind != FValKind.Blank) {
-            Sheet sheet = ctx.doc.GetSheet(lArr.rangeSheetId);
+            Sheet? sheet = ctx.doc.GetSheet(lArr.rangeSheetId);
             int maxR = sheet != null ? sheet.maxRow : (0 - 1);
             int maxC = sheet != null ? sheet.maxCol : (0 - 1);
             if (singleCol) {
@@ -817,7 +817,7 @@ internal class FormulaLookup {
                 int cmp = 0;
                 bool sameKind = cell.kind == lookup.kind;
                 if (sameKind) {
-                    FormulaValue cerr = FormulaLookup.CompareValues(lookup, cell, out cmp);
+                    FormulaValue? cerr = FormulaLookup.CompareValues(lookup, cell, out cmp);
                     if (cerr != null) { return cerr; }
                 } else {
                     int ckRank = FormulaLookup.SortTypeRank(cell.kind);
@@ -856,7 +856,7 @@ internal class FormulaLookup {
         int end = rev ? (0 - 1) : effLen;
         int step = rev ? (0 - 1) : 1;
         int bestIdx = 0 - 1;
-        FormulaValue bestVal = null;
+        FormulaValue? bestVal = null;
         string lookupPat = "";
         if (matchMode == 2) {
             FormulaValue lt = FormulaEval.ToText(lookup);
@@ -879,21 +879,21 @@ internal class FormulaLookup {
             }
             if (cell.kind != lookup.kind) { continue; }
             int cmp = 0;
-            FormulaValue cerr = FormulaLookup.CompareValues(lookup, cell, out cmp);
+            FormulaValue? cerr = FormulaLookup.CompareValues(lookup, cell, out cmp);
             if (cerr != null) { return cerr; }
             if (cmp == 0) {
                 hitIdx = idx;
                 return null;
             }
             if (matchMode == (0 - 1) && cmp > 0) {
-                if (bestIdx < 0) { bestIdx = idx; bestVal = cell; }
+                if (bestIdx < 0 || bestVal == null) { bestIdx = idx; bestVal = cell; }
                 else {
                     int bcmp = 0;
                     FormulaLookup.CompareValues(cell, bestVal, out bcmp);
                     if (bcmp > 0) { bestIdx = idx; bestVal = cell; }
                 }
             } else if (matchMode == 1 && cmp < 0) {
-                if (bestIdx < 0) { bestIdx = idx; bestVal = cell; }
+                if (bestIdx < 0 || bestVal == null) { bestIdx = idx; bestVal = cell; }
                 else {
                     int bcmp = 0;
                     FormulaLookup.CompareValues(cell, bestVal, out bcmp);
@@ -964,7 +964,7 @@ internal class FormulaLookup {
     }
 
     // 值比较（委托 FormulaEval.Compare 保持全引擎单一比较口径）。
-    public static FormulaValue CompareValues(FormulaValue a, FormulaValue b, out int cmp) {
+    public static FormulaValue? CompareValues(FormulaValue a, FormulaValue b, out int cmp) {
         return FormulaEval.Compare(a, b, out cmp);
     }
 }

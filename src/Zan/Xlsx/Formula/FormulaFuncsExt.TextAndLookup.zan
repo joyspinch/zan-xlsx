@@ -559,8 +559,7 @@ public partial class FormulaFuncsExt {
             FormulaValue v = queue[i];
             if (v == null) { continue; }
             if (v.kind == FValKind.Range || v.kind == FValKind.Array) {
-                FormulaEval.RangeVisitor visit = null;
-                visit = delegate(FormulaValue cell) {
+                FormulaEval.RangeVisitor visit = delegate(FormulaValue cell) {
                     if (cell == null) { return true; }
                     if (cell.kind == FValKind.Error) { return true; }
                     if (cell.kind == FValKind.Bool) { any = true; if (cell.flag) { trueCount = trueCount + 1; } return true; }
@@ -603,7 +602,7 @@ public partial class FormulaFuncsExt {
             FormulaValue val = FormulaFuncsExt.Scalar(a, i, ctx);
             if (val.kind == FValKind.Error) { return val; }
             int cmp = 0;
-            FormulaValue cerr = FormulaLookup.CompareValues(expr, val, out cmp);
+            FormulaValue? cerr = FormulaLookup.CompareValues(expr, val, out cmp);
             if (cerr != null) { return cerr; }
             if (cmp == 0) { return FormulaFuncsExt.Scalar(a, i + 1, ctx); }
             i = i + 2;
@@ -957,13 +956,12 @@ public partial class FormulaFuncsExt {
         return w == 1 || w == 7;
     }
 
-    private static FormulaValue CollectHolidays(FormulaValue hArg, FormulaEval.Ctx ctx, HashSet<long> holidays) {
+    private static FormulaValue? CollectHolidays(FormulaValue? hArg, FormulaEval.Ctx ctx, HashSet<long> holidays) {
         if (hArg == null || hArg.kind == FValKind.Blank) { return null; }
         if (hArg.kind == FValKind.Error) { return hArg; }
         if (hArg.kind == FValKind.Range) {
-            FormulaValue errOut = null;
-            FormulaEval.RangeVisitor visit = null;
-            visit = delegate(FormulaValue cell) {
+            FormulaValue? errOut = null;
+            FormulaEval.RangeVisitor visit = delegate(FormulaValue cell) {
                 if (cell == null || cell.kind == FValKind.Blank) { return true; }
                 if (cell.kind == FValKind.Error) { errOut = cell; return false; }
                 if (cell.kind == FValKind.Number) {
@@ -991,7 +989,7 @@ public partial class FormulaFuncsExt {
         long e0 = (long)Math.Floor(ev.number);
         HashSet<long> holidays = new HashSet<long>();
         if (a.Count >= 3) {
-            FormulaValue herr = FormulaFuncsExt.CollectHolidays(a[2], ctx, holidays);
+            FormulaValue? herr = FormulaFuncsExt.CollectHolidays(a[2], ctx, holidays);
             if (herr != null) { return herr; }
         }
         bool neg = s0 > e0;
@@ -1025,7 +1023,7 @@ public partial class FormulaFuncsExt {
         long days = (long)FormulaFuncsExt.TruncTowardZero(dv.number);
         HashSet<long> holidays = new HashSet<long>();
         if (a.Count >= 3) {
-            FormulaValue herr = FormulaFuncsExt.CollectHolidays(a[2], ctx, holidays);
+            FormulaValue? herr = FormulaFuncsExt.CollectHolidays(a[2], ctx, holidays);
             if (herr != null) { return herr; }
         }
         if (cur < 0L || cur > 2958465L) { return FormulaValue.Er(CellError.Num, "WORKDAY 日期超出范围"); }
@@ -1120,7 +1118,7 @@ public partial class FormulaFuncsExt {
     private static FormulaValue FnStdevS(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 1) { return FormulaValue.Er(CellError.Value, "STDEV.S 需要参数"); }
         List<double> nums = new List<double>();
-        FormulaValue err = FormulaFuncsExt.CollectNumbers(a, ctx, nums);
+        FormulaValue? err = FormulaFuncsExt.CollectNumbers(a, ctx, nums);
         if (err != null) { return err; }
         return FormulaFuncsExt.CalcVarianceStats(nums, true, true);
     }
@@ -1128,7 +1126,7 @@ public partial class FormulaFuncsExt {
     private static FormulaValue FnStdevP(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 1) { return FormulaValue.Er(CellError.Value, "STDEV.P 需要参数"); }
         List<double> nums = new List<double>();
-        FormulaValue err = FormulaFuncsExt.CollectNumbers(a, ctx, nums);
+        FormulaValue? err = FormulaFuncsExt.CollectNumbers(a, ctx, nums);
         if (err != null) { return err; }
         return FormulaFuncsExt.CalcVarianceStats(nums, false, true);
     }
@@ -1136,7 +1134,7 @@ public partial class FormulaFuncsExt {
     private static FormulaValue FnVarS(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 1) { return FormulaValue.Er(CellError.Value, "VAR.S 需要参数"); }
         List<double> nums = new List<double>();
-        FormulaValue err = FormulaFuncsExt.CollectNumbers(a, ctx, nums);
+        FormulaValue? err = FormulaFuncsExt.CollectNumbers(a, ctx, nums);
         if (err != null) { return err; }
         return FormulaFuncsExt.CalcVarianceStats(nums, true, false);
     }
@@ -1144,7 +1142,7 @@ public partial class FormulaFuncsExt {
     private static FormulaValue FnVarP(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 1) { return FormulaValue.Er(CellError.Value, "VAR.P 需要参数"); }
         List<double> nums = new List<double>();
-        FormulaValue err = FormulaFuncsExt.CollectNumbers(a, ctx, nums);
+        FormulaValue? err = FormulaFuncsExt.CollectNumbers(a, ctx, nums);
         if (err != null) { return err; }
         return FormulaFuncsExt.CalcVarianceStats(nums, false, false);
     }
@@ -1163,7 +1161,7 @@ public partial class FormulaFuncsExt {
             FormulaValue v = a[i];
             if (v == null) { continue; }
             if (v.kind == FValKind.Range) {
-                Sheet sheet = ctx.doc.GetSheet(v.rangeSheetId);
+                Sheet? sheet = ctx.doc.GetSheet(v.rangeSheetId);
                 int maxR = sheet != null ? sheet.maxRow : (0 - 1);
                 int maxC = sheet != null ? sheet.maxCol : (0 - 1);
                 int r0 = v.range.minRow < 0 ? 0 : v.range.minRow;
@@ -1171,11 +1169,12 @@ public partial class FormulaFuncsExt {
                 int r1 = v.range.maxRow < maxR ? v.range.maxRow : maxR;
                 int c1 = v.range.maxCol < maxC ? v.range.maxCol : maxC;
                 for (int r = r0; r <= r1; r = r + 1) {
-                    Row rowObj = sheet != null ? sheet.GetRow(r) : null;
+                    Row? rowObj = sheet != null ? sheet.GetRow(r) : null;
                     if (ignoreHidden && rowObj != null && rowObj.hidden) { continue; }
                     for (int c = c0; c <= c1; c = c + 1) {
-                        Cell cellObj = rowObj != null ? rowObj.GetCell(c) : null;
-                        if (cellObj != null && cellObj.formula != null && cellObj.formula.ToUpper().IndexOf("SUBTOTAL(") >= 0) {
+                        Cell? cellObj = rowObj != null ? rowObj.GetCell(c) : null;
+                        string? cellF = cellObj != null ? cellObj.formula : null;
+                        if (cellF != null && cellF.ToUpper().IndexOf("SUBTOTAL(") >= 0) {
                             continue;
                         }
                         FormulaValue cv = ctx.readCell(v.rangeSheetId, r, c);

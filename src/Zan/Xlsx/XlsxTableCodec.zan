@@ -6,7 +6,7 @@ namespace Zan.Xlsx;
 
 // ECMA-376 结构化表格（xl/tables/table*.xml）编解码器。
 internal static class XlsxTableCodec {
-    public static TableDef ParseTableXml(XmlNode root) {
+    public static TableDef? ParseTableXml(XmlNode? root) {
         if (root == null || XmlNode.LocalNameOf(root.name) != "table") { return null; }
         int id = 1;
         NumText.TryParseInt(root.AttrOr("id", "1"), out id);
@@ -32,10 +32,11 @@ internal static class XlsxTableCodec {
         tb.totalsRowShown = totShown == "1" || totShown == "true" || tb.totalsRowCount > 0;
         tb.hasAutoFilter = XlsxTableCodec.FindChildLocal(root, "autoFilter") != null;
 
-        XmlNode colsEl = XlsxTableCodec.FindChildLocal(root, "tableColumns");
-        if (colsEl != null && colsEl.children != null) {
-            for (int i = 0; i < colsEl.children.Count; i = i + 1) {
-                XmlNode cn = colsEl.children[i];
+        XmlNode? colsEl = XlsxTableCodec.FindChildLocal(root, "tableColumns");
+        List<XmlNode>? cch = colsEl != null ? colsEl.children : null;
+        if (cch != null) {
+            for (int i = 0; i < cch.Count; i = i + 1) {
+                XmlNode cn = cch[i];
                 if (cn.kind != 0 || XmlNode.LocalNameOf(cn.name) != "tableColumn") { continue; }
                 int cid = i + 1;
                 NumText.TryParseInt(cn.AttrOr("id", cid.ToString()), out cid);
@@ -45,7 +46,7 @@ internal static class XlsxTableCodec {
                 if (tfn.Length > 0) { col.totalsRowFunction = tfn; }
                 string tlbl = cn.AttrOr("totalsRowLabel", "");
                 if (tlbl.Length > 0) { col.totalsRowLabel = tlbl; }
-                XmlNode tfEl = XlsxTableCodec.FindChildLocal(cn, "totalsRowFormula");
+                XmlNode? tfEl = XlsxTableCodec.FindChildLocal(cn, "totalsRowFormula");
                 if (tfEl != null) {
                     col.totalsRowFormula = tfEl.InnerText();
                 }
@@ -53,7 +54,7 @@ internal static class XlsxTableCodec {
             }
         }
 
-        XmlNode stEl = XlsxTableCodec.FindChildLocal(root, "tableStyleInfo");
+        XmlNode? stEl = XlsxTableCodec.FindChildLocal(root, "tableStyleInfo");
         if (stEl != null) {
             string sname = stEl.AttrOr("name", "TableStyleMedium9");
             if (sname.Length > 0) { tb.styleInfo.name = sname; }
@@ -149,10 +150,12 @@ internal static class XlsxTableCodec {
         return sb.ToString();
     }
 
-    private static XmlNode FindChildLocal(XmlNode parent, string local) {
-        if (parent == null || parent.children == null) { return null; }
-        for (int i = 0; i < parent.children.Count; i = i + 1) {
-            XmlNode c = parent.children[i];
+    private static XmlNode? FindChildLocal(XmlNode? parent, string local) {
+        if (parent == null) { return null; }
+        List<XmlNode>? pch = parent.children;
+        if (pch == null) { return null; }
+        for (int i = 0; i < pch.Count; i = i + 1) {
+            XmlNode c = pch[i];
             if (c.kind == 0 && XmlNode.LocalNameOf(c.name) == local) { return c; }
         }
         return null;

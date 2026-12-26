@@ -261,15 +261,14 @@ public partial class FormulaFuncsExt {
 
     // 数字收集（SUM 口径）：区域只取数字格（错误传播、文本/布尔/空格跳过）；
     // 直接参数布尔 1/0、文本严格数字解析（失败 #VALUE!）。返回 null = 成功。
-    private static FormulaValue CollectNumbers(List<FormulaValue> args, FormulaEval.Ctx ctx, List<double> outp) {
+    private static FormulaValue? CollectNumbers(List<FormulaValue> args, FormulaEval.Ctx ctx, List<double> outp) {
         List<FormulaValue> queue = new List<FormulaValue>(args);
         for (int i = 0; i < queue.Count; i = i + 1) {
             FormulaValue v = queue[i];
             if (v == null) { continue; }
             if (v.kind == FValKind.Range || v.kind == FValKind.Array) {
-                FormulaValue err = null;
-                FormulaEval.RangeVisitor visit = null;
-                visit = delegate(FormulaValue cell) {
+                FormulaValue? err = null;
+                FormulaEval.RangeVisitor visit = delegate(FormulaValue cell) {
                     if (cell == null) { return true; }
                     if (cell.kind == FValKind.Number) { outp.Add(cell.number); return true; }
                     if (cell.kind == FValKind.Error) { err = cell; return false; }
@@ -535,7 +534,7 @@ public partial class FormulaFuncsExt {
     private static FormulaValue FnProduct(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 1) { return FormulaValue.Er(CellError.Value, "PRODUCT 需要参数"); }
         List<double> nums = new List<double>();
-        FormulaValue err = FormulaFuncsExt.CollectNumbers(a, ctx, nums);
+        FormulaValue? err = FormulaFuncsExt.CollectNumbers(a, ctx, nums);
         if (err != null) { return err; }
         if (nums.Count == 0) { return FormulaValue.Num(0.0); }
         double p = 1.0;
@@ -580,7 +579,7 @@ public partial class FormulaFuncsExt {
             if (v.kind == FValKind.Array) { hasArrayArg = true; break; }
             if (v.kind == FValKind.Range) {
                 hasRangeArg = true;
-                Sheet sh = ctx.doc != null ? ctx.doc.GetSheet(v.rangeSheetId) : null;
+                Sheet? sh = ctx.doc != null ? ctx.doc.GetSheet(v.rangeSheetId) : null;
                 if (sh == null) {
                     effRows = rows;
                     effCols = cols;
@@ -620,7 +619,7 @@ public partial class FormulaFuncsExt {
                     FormulaValue v = a[i];
                     double factor = 0.0;
                     if (v.kind == FValKind.Range || v.kind == FValKind.Array) {
-                        FormulaValue cell = null;
+                        FormulaValue? cell = null;
                         if (v.kind == FValKind.Array) {
                             cell = v.GetArrayCell(r, c);
                         } else {
@@ -631,10 +630,10 @@ public partial class FormulaFuncsExt {
                             }
                             cell = ctx.readCell(v.rangeSheetId, rr, cc2);
                         }
-                        if (cell == null) { cell = FormulaValue.Blank(); }
-                        if (cell.kind == FValKind.Error) { return cell; }
-                        if (cell.kind == FValKind.Number) { factor = cell.number; }
-                        else if (cell.kind == FValKind.Bool) { factor = cell.flag ? 1.0 : 0.0; }
+                        FormulaValue cv = cell != null ? cell : FormulaValue.Blank();
+                        if (cv.kind == FValKind.Error) { return cv; }
+                        if (cv.kind == FValKind.Number) { factor = cv.number; }
+                        else if (cv.kind == FValKind.Bool) { factor = cv.flag ? 1.0 : 0.0; }
                     } else if (v.kind == FValKind.Number) {
                         factor = v.number;
                     } else if (v.kind == FValKind.Bool) {
@@ -660,7 +659,7 @@ public partial class FormulaFuncsExt {
     private static FormulaValue FnSumSq(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 1) { return FormulaValue.Er(CellError.Value, "SUMSQ 需要参数"); }
         List<double> nums = new List<double>();
-        FormulaValue err = FormulaFuncsExt.CollectNumbers(a, ctx, nums);
+        FormulaValue? err = FormulaFuncsExt.CollectNumbers(a, ctx, nums);
         if (err != null) { return err; }
         double s = 0.0;
         for (int i = 0; i < nums.Count; i = i + 1) { s = s + nums[i] * nums[i]; }
@@ -671,7 +670,7 @@ public partial class FormulaFuncsExt {
     // GCD/LCM：参数向零截断；负数 #NUM!；LCM 任一 0 → 0。
     private static FormulaValue FnGcd(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         List<double> nums = new List<double>();
-        FormulaValue err = FormulaFuncsExt.CollectNumbers(a, ctx, nums);
+        FormulaValue? err = FormulaFuncsExt.CollectNumbers(a, ctx, nums);
         if (err != null) { return err; }
         long g = 0;
         for (int i = 0; i < nums.Count; i = i + 1) {
@@ -693,7 +692,7 @@ public partial class FormulaFuncsExt {
 
     private static FormulaValue FnLcm(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         List<double> nums = new List<double>();
-        FormulaValue err = FormulaFuncsExt.CollectNumbers(a, ctx, nums);
+        FormulaValue? err = FormulaFuncsExt.CollectNumbers(a, ctx, nums);
         if (err != null) { return err; }
         long l = 1;
         for (int i = 0; i < nums.Count; i = i + 1) {
@@ -807,7 +806,7 @@ public partial class FormulaFuncsExt {
     public delegate bool HitVisitor(int sheetId, int row, int col);
 
     // 条件对校验（成对收集 + 首区域形状基准）。
-    private static FormulaValue CheckCritPairs(List<FormulaValue> a, int firstIdx,
+    private static FormulaValue? CheckCritPairs(List<FormulaValue> a, int firstIdx,
                                                List<FormulaValue> critRanges, List<FormulaValue> crits,
                                                FormulaEval.Ctx ctx, string fname) {
         int rows = 0 - 1;
@@ -841,11 +840,11 @@ public partial class FormulaFuncsExt {
         if (limitRows >= 0 && limitRows < rows) { rows = limitRows; }
         if (limitCols >= 0 && limitCols < cols) { cols = limitCols; }
         int anchorIdx = 0 - 1;
-        Sheet anchorSheet = null;
+        Sheet? anchorSheet = null;
         if (rows > 64) {
             for (int k = 0; k < critRanges.Count; k = k + 1) {
                 if (!FormulaLookup.MatchCriteria(FormulaValue.Blank(), crits[k])) {
-                    Sheet ks = ctx.doc.GetSheet(critRanges[k].rangeSheetId);
+                    Sheet? ks = ctx.doc.GetSheet(critRanges[k].rangeSheetId);
                     if (ks != null && (ks.spillRanges == null || ks.spillRanges.Count == 0)) {
                         anchorIdx = k;
                         anchorSheet = ks;
@@ -854,7 +853,7 @@ public partial class FormulaFuncsExt {
                 }
             }
         }
-        if (anchorIdx >= 0) {
+        if (anchorIdx >= 0 && anchorSheet != null) {
             FormulaValue ar = critRanges[anchorIdx];
             int ar0 = ar.range.minRow;
             int ar1 = ar.range.minRow + rows - 1;
@@ -910,7 +909,7 @@ public partial class FormulaFuncsExt {
         int c1 = r.range.maxCol >= Sheet.MaxCols ? (Sheet.MaxCols - 1) : r.range.maxCol;
         if (r1 < r0 || c1 < c0) { return FormulaValue.Num(0.0); }
         long total = (long)(r1 - r0 + 1) * (long)(c1 - c0 + 1);
-        Sheet sheet = ctx.doc.GetSheet(r.rangeSheetId);
+        Sheet? sheet = ctx.doc.GetSheet(r.rangeSheetId);
         int maxR = sheet != null ? sheet.maxRow : (0 - 1);
         int maxC = sheet != null ? sheet.maxCol : (0 - 1);
         int ur1 = r1 < maxR ? r1 : maxR;
@@ -941,7 +940,7 @@ public partial class FormulaFuncsExt {
         List<double> nums = new List<double>();
         List<FormulaValue> only = new List<FormulaValue>();
         only.Add(a[0]);
-        FormulaValue err = FormulaFuncsExt.CollectNumbers(only, ctx, nums);
+        FormulaValue? err = FormulaFuncsExt.CollectNumbers(only, ctx, nums);
         if (err != null) { return err; }
         FormulaValue kv = FormulaFuncsExt.ArgNumber(a, 1, ctx);
         if (kv.kind == FValKind.Error) { return kv; }
@@ -969,7 +968,7 @@ public partial class FormulaFuncsExt {
         List<double> nums = new List<double>();
         List<FormulaValue> only = new List<FormulaValue>();
         only.Add(a[1]);
-        FormulaValue err = FormulaFuncsExt.CollectNumbers(only, ctx, nums);
+        FormulaValue? err = FormulaFuncsExt.CollectNumbers(only, ctx, nums);
         if (err != null) { return err; }
         bool found = false;
         long greater = 0;
@@ -1013,7 +1012,7 @@ public partial class FormulaFuncsExt {
         }
         List<FormulaValue> critRanges = new List<FormulaValue>();
         List<FormulaValue> crits = new List<FormulaValue>();
-        FormulaValue perr = FormulaFuncsExt.CheckCritPairs(a, 1, critRanges, crits, ctx, fname);
+        FormulaValue? perr = FormulaFuncsExt.CheckCritPairs(a, 1, critRanges, crits, ctx, fname);
         if (perr != null) { return perr; }
         if (critRanges.Count > 0 &&
             (dataRange.range.RowCount() != critRanges[0].range.RowCount() ||
@@ -1024,17 +1023,16 @@ public partial class FormulaFuncsExt {
         long count = 0;
         double ext = 0.0;
         bool extSet = false;
-        FormulaValue hitErr = null;
+        FormulaValue? hitErr = null;
         // 先收命中坐标再逐格取数（数据格错误传播以首个命中错误为准）。
         List<int> hitRows = new List<int>();
         List<int> hitCols = new List<int>();
-        FormulaFuncsExt.HitVisitor collector = null;
-        collector = delegate(int sid, int row, int col) {
+        FormulaFuncsExt.HitVisitor collector = delegate(int sid, int row, int col) {
             hitRows.Add(row);
             hitCols.Add(col);
             return true;
         };
-        Sheet dataSheet = ctx.doc.GetSheet(dataRange.rangeSheetId);
+        Sheet? dataSheet = ctx.doc.GetSheet(dataRange.rangeSheetId);
         int limR = (dataSheet != null ? dataSheet.maxRow : (0 - 1)) - dataRange.range.minRow + 1;
         int limC = (dataSheet != null ? dataSheet.maxCol : (0 - 1)) - dataRange.range.minCol + 1;
         if (limR < 0) { limR = 0; }
@@ -1085,13 +1083,12 @@ public partial class FormulaFuncsExt {
         double ext = 0.0;
         bool extSet = false;
         List<FormulaValue> queue = new List<FormulaValue>(a);
-        FormulaValue errOut = null;
+        FormulaValue? errOut = null;
         for (int i = 0; i < queue.Count && errOut == null; i = i + 1) {
             FormulaValue v = queue[i];
             if (v == null) { continue; }
             if (v.kind == FValKind.Range || v.kind == FValKind.Array) {
-                FormulaEval.RangeVisitor visit = null;
-                visit = delegate(FormulaValue cell) {
+                FormulaEval.RangeVisitor visit = delegate(FormulaValue cell) {
                     if (cell == null) { return true; }
                     if (cell.kind == FValKind.Error) { errOut = cell; return false; }
                     if (cell.kind == FValKind.Blank) { return true; }
@@ -1131,11 +1128,10 @@ public partial class FormulaFuncsExt {
         }
         List<FormulaValue> critRanges = new List<FormulaValue>();
         List<FormulaValue> crits = new List<FormulaValue>();
-        FormulaValue perr = FormulaFuncsExt.CheckCritPairs(a, 0, critRanges, crits, ctx, "COUNTIFS");
+        FormulaValue? perr = FormulaFuncsExt.CheckCritPairs(a, 0, critRanges, crits, ctx, "COUNTIFS");
         if (perr != null) { return perr; }
         long count = 0;
-        FormulaFuncsExt.HitVisitor hv = null;
-        hv = delegate(int sid, int row, int col) {
+        FormulaFuncsExt.HitVisitor hv = delegate(int sid, int row, int col) {
             count = count + 1;
             return true;
         };
@@ -1146,7 +1142,7 @@ public partial class FormulaFuncsExt {
         int maxUsedC = 0;
         for (int k = 0; k < critRanges.Count; k = k + 1) {
             if (!FormulaLookup.MatchCriteria(FormulaValue.Blank(), crits[k])) { allMatchBlank = false; }
-            Sheet ks = ctx.doc.GetSheet(critRanges[k].rangeSheetId);
+            Sheet? ks = ctx.doc.GetSheet(critRanges[k].rangeSheetId);
             int ur = (ks != null ? ks.maxRow : (0 - 1)) - critRanges[k].range.minRow + 1;
             int uc = (ks != null ? ks.maxCol : (0 - 1)) - critRanges[k].range.minCol + 1;
             if (ur > maxUsedR) { maxUsedR = ur; }
@@ -1165,7 +1161,7 @@ public partial class FormulaFuncsExt {
     private static FormulaValue FnMedian(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 1) { return FormulaValue.Er(CellError.Value, "MEDIAN 需要参数"); }
         List<double> nums = new List<double>();
-        FormulaValue err = FormulaFuncsExt.CollectNumbers(a, ctx, nums);
+        FormulaValue? err = FormulaFuncsExt.CollectNumbers(a, ctx, nums);
         if (err != null) { return err; }
         if (nums.Count == 0) { return FormulaValue.Er(CellError.Num, "MEDIAN 无数字"); }
         FormulaFuncsExt.SortDoubleAsc(nums);
@@ -1206,13 +1202,12 @@ public partial class FormulaFuncsExt {
     // 流式文本拼接（CONCAT / TEXTJOIN 共用）：
     //   - ignoreEmpty=true 时对区域走稀疏遍历 RangeIteratePresent，避免 A:A 百万空白空转与列表分配；
     //   - 边遍历边计码点，超 32767 立即中止遍历返回 #VALUE!。
-    private static FormulaValue StreamTextArg(FormulaValue v, StringBuilder sb, string delim, int delimCp,
+    private static FormulaValue? StreamTextArg(FormulaValue v, StringBuilder sb, string delim, int delimCp,
                                               bool ignoreEmpty, int[] state, FormulaEval.Ctx ctx) {
         if (v == null) { return null; }
         if (v.kind == FValKind.Range || v.kind == FValKind.Array) {
-            FormulaValue errCell = null;
-            FormulaEval.RangeVisitor visit = null;
-            visit = delegate(FormulaValue cell) {
+            FormulaValue? errCell = null;
+            FormulaEval.RangeVisitor visit = delegate(FormulaValue cell) {
                 if (cell == null) {
                     if (ignoreEmpty) { return true; }
                     int add0 = state[1] != 0 ? delimCp : 0;
@@ -1269,7 +1264,7 @@ public partial class FormulaFuncsExt {
         StringBuilder sb = new StringBuilder();
         int[] state = new int[] { 0, 0 };
         for (int i = 0; i < a.Count; i = i + 1) {
-            FormulaValue err = FormulaFuncsExt.StreamTextArg(a[i], sb, "", 0, true, state, ctx);
+            FormulaValue? err = FormulaFuncsExt.StreamTextArg(a[i], sb, "", 0, true, state, ctx);
             if (err != null) { return err; }
         }
         return FormulaValue.Txt(sb.ToString());
@@ -1286,7 +1281,7 @@ public partial class FormulaFuncsExt {
         int delimCp = delim.text.Length > 0 ? Encoding.CodePointCount(delim.text) : 0;
         int[] state = new int[] { 0, 0 };
         for (int i = 2; i < a.Count; i = i + 1) {
-            FormulaValue err = FormulaFuncsExt.StreamTextArg(a[i], sb, delim.text, delimCp, ignore.flag, state, ctx);
+            FormulaValue? err = FormulaFuncsExt.StreamTextArg(a[i], sb, delim.text, delimCp, ignore.flag, state, ctx);
             if (err != null) { return err; }
         }
         return FormulaValue.Txt(sb.ToString());

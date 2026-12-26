@@ -27,11 +27,11 @@ public class FNode {
     public int sheetId;
     // 运算/函数/内联数组。
     public string op;
-    public FNode left;
-    public FNode right;
-    public FNode operand;
+    public FNode? left;
+    public FNode? right;
+    public FNode? operand;
     public string funcName;
-    public List<FNode> args;
+    public List<FNode>? args;
     public int arrRows;
     public int arrCols;
     public string structSpec;
@@ -42,7 +42,7 @@ public class FNode {
     private FNode(FNodeKind kind) {
         this.kind = kind;
         this.number = 0.0;
-        this.text = null;
+        this.text = "";
         this.flag = false;
         this.err = CellError.None;
         this.row = 0 - 1;

@@ -15,10 +15,10 @@ class RxNode {
     public int kind;
     public int cp;
     public bool neg;
-    public List<int> clsStarts;
-    public List<int> clsEnds;
-    public List<RxNode> children;
-    public RxNode sub;
+    public List<int>? clsStarts;
+    public List<int>? clsEnds;
+    public List<RxNode>? children;
+    public RxNode? sub;
     public int qMin;
     public int qMax;       // -1 = unbounded
     public bool lazy;
@@ -52,8 +52,8 @@ class RxParser {
         this.error = "";
     }
 
-    public RxNode Parse() {
-        RxNode root = this.ParseAlt();
+    public RxNode? Parse() {
+        RxNode? root = this.ParseAlt();
         if (this.error != "") { return null; }
         if (this.pos < this.pat.Count) {
             this.error = "正则存在未匹配的右括号";
@@ -62,12 +62,16 @@ class RxParser {
         return root;
     }
 
-    RxNode ParseAlt() {
+    RxNode? ParseAlt() {
         List<RxNode> branches = new List<RxNode>();
-        branches.Add(this.ParseSeq());
+        RxNode? first = this.ParseSeq();
+        if (first == null) { return null; }
+        branches.Add(first);
         while (this.error == "" && this.pos < this.pat.Count && this.pat[this.pos] == 124) { // '|'
             this.pos = this.pos + 1;
-            branches.Add(this.ParseSeq());
+            RxNode? next = this.ParseSeq();
+            if (next == null) { return null; }
+            branches.Add(next);
         }
         if (branches.Count == 1) { return branches[0]; }
         RxNode alt = new RxNode(1);
@@ -75,22 +79,23 @@ class RxParser {
         return alt;
     }
 
-    RxNode ParseSeq() {
+    RxNode? ParseSeq() {
         RxNode seq = new RxNode(0);
-        seq.children = new List<RxNode>();
+        List<RxNode> items = new List<RxNode>();
         while (this.error == "" && this.pos < this.pat.Count) {
             int c = this.pat[this.pos];
             if (c == 124 || c == 41) { break; } // '|' or ')'
-            RxNode atom = this.ParseAtom();
+            RxNode? atom = this.ParseAtom();
             if (this.error != "" || atom == null) { return null; }
-            atom = this.ParseQuant(atom);
+            RxNode qAtom = this.ParseQuant(atom);
             if (this.error != "") { return null; }
-            seq.children.Add(atom);
+            items.Add(qAtom);
         }
+        seq.children = items;
         return seq;
     }
 
-    RxNode ParseAtom() {
+    RxNode? ParseAtom() {
         int c = this.pat[this.pos];
         if (c == 94) { this.pos = this.pos + 1; return new RxNode(7); }   // '^'
         if (c == 36) { this.pos = this.pos + 1; return new RxNode(8); }   // '$'
@@ -105,8 +110,8 @@ class RxParser {
                 this.groupCount = this.groupCount + 1;
                 gid = this.groupCount;
             }
-            RxNode inner = this.ParseAlt();
-            if (this.error != "") { return null; }
+            RxNode? inner = this.ParseAlt();
+            if (this.error != "" || inner == null) { return null; }
             if (this.pos >= this.pat.Count || this.pat[this.pos] != 41) {
                 this.error = "正则括号未闭合";
                 return null;
@@ -138,22 +143,24 @@ class RxParser {
     RxNode EscapeNode(int esc) {
         if (esc == 100 || esc == 68 || esc == 119 || esc == 87 || esc == 115 || esc == 83) {
             RxNode cls = new RxNode(4);
-            cls.clsStarts = new List<int>();
-            cls.clsEnds = new List<int>();
+            List<int> cs = new List<int>();
+            List<int> ce = new List<int>();
             if (esc == 100 || esc == 68) {
                 cls.neg = (esc == 68);
-                cls.clsStarts.Add(48); cls.clsEnds.Add(57);
+                cs.Add(48); ce.Add(57);
             } else if (esc == 119 || esc == 87) {
                 cls.neg = (esc == 87);
-                cls.clsStarts.Add(48); cls.clsEnds.Add(57);
-                cls.clsStarts.Add(65); cls.clsEnds.Add(90);
-                cls.clsStarts.Add(97); cls.clsEnds.Add(122);
-                cls.clsStarts.Add(95); cls.clsEnds.Add(95);
+                cs.Add(48); ce.Add(57);
+                cs.Add(65); ce.Add(90);
+                cs.Add(97); ce.Add(122);
+                cs.Add(95); ce.Add(95);
             } else {
                 cls.neg = (esc == 83);
-                cls.clsStarts.Add(32); cls.clsEnds.Add(32);
-                cls.clsStarts.Add(9); cls.clsEnds.Add(13);
+                cs.Add(32); ce.Add(32);
+                cs.Add(9); ce.Add(13);
             }
+            cls.clsStarts = cs;
+            cls.clsEnds = ce;
             return cls;
         }
         RxNode lit = new RxNode(2);
@@ -164,11 +171,11 @@ class RxParser {
         return lit;
     }
 
-    RxNode ParseClass() {
+    RxNode? ParseClass() {
         this.pos = this.pos + 1; // '['
         RxNode cls = new RxNode(4);
-        cls.clsStarts = new List<int>();
-        cls.clsEnds = new List<int>();
+        List<int> cs = new List<int>();
+        List<int> ce = new List<int>();
         if (this.pos < this.pat.Count && this.pat[this.pos] == 94) {
             cls.neg = true;
             this.pos = this.pos + 1;
@@ -178,42 +185,44 @@ class RxParser {
             int c = this.pat[this.pos];
             if (c == 93 && !first) {
                 this.pos = this.pos + 1;
+                cls.clsStarts = cs;
+                cls.clsEnds = ce;
                 return cls;
             }
             first = false;
-            int startCp = this.ReadClassItem(cls);
+            int startCp = this.ReadClassItem(cs, ce);
             if (startCp == 0 - 2) { continue; } // shorthand class already added
             if (this.pos + 1 < this.pat.Count && this.pat[this.pos] == 45 && this.pat[this.pos + 1] != 93) {
                 this.pos = this.pos + 1; // '-'
                 int endCp = this.ReadClassSingle();
                 if (endCp < startCp) { this.error = "正则字符类范围非法"; return null; }
-                cls.clsStarts.Add(startCp);
-                cls.clsEnds.Add(endCp);
+                cs.Add(startCp);
+                ce.Add(endCp);
             } else {
-                cls.clsStarts.Add(startCp);
-                cls.clsEnds.Add(startCp);
+                cs.Add(startCp);
+                ce.Add(startCp);
             }
         }
         this.error = "正则字符类未闭合";
         return null;
     }
 
-    int ReadClassItem(RxNode cls) {
+    int ReadClassItem(List<int> cs, List<int> ce) {
         int c = this.pat[this.pos];
         if (c == 92 && this.pos + 1 < this.pat.Count) {
             int esc = this.pat[this.pos + 1];
             this.pos = this.pos + 2;
-            if (esc == 100) { cls.clsStarts.Add(48); cls.clsEnds.Add(57); return 0 - 2; }
+            if (esc == 100) { cs.Add(48); ce.Add(57); return 0 - 2; }
             if (esc == 119) {
-                cls.clsStarts.Add(48); cls.clsEnds.Add(57);
-                cls.clsStarts.Add(65); cls.clsEnds.Add(90);
-                cls.clsStarts.Add(97); cls.clsEnds.Add(122);
-                cls.clsStarts.Add(95); cls.clsEnds.Add(95);
+                cs.Add(48); ce.Add(57);
+                cs.Add(65); ce.Add(90);
+                cs.Add(97); ce.Add(122);
+                cs.Add(95); ce.Add(95);
                 return 0 - 2;
             }
             if (esc == 115) {
-                cls.clsStarts.Add(32); cls.clsEnds.Add(32);
-                cls.clsStarts.Add(9); cls.clsEnds.Add(13);
+                cs.Add(32); ce.Add(32);
+                cs.Add(9); ce.Add(13);
                 return 0 - 2;
             }
             if (esc == 110) { return 10; }
@@ -347,21 +356,25 @@ class RxMatcher {
     bool MatchClass(RxNode cls, int cp) {
         bool hit = false;
         int chk = this.ignoreCase ? RxMatcher.LowerAscii(cp) : cp;
-        int n = cls.clsStarts != null ? cls.clsStarts.Count : 0;
-        for (int i = 0; i < n; i = i + 1) {
-            int s = cls.clsStarts[i];
-            int e = cls.clsEnds[i];
-            if (this.ignoreCase) {
-                int ls = RxMatcher.LowerAscii(s);
-                int le = RxMatcher.LowerAscii(e);
-                if (ls <= le && chk >= ls && chk <= le) { hit = true; break; }
+        List<int>? cs = cls.clsStarts;
+        List<int>? ce = cls.clsEnds;
+        if (cs != null && ce != null) {
+            int n = cs.Count;
+            for (int i = 0; i < n; i = i + 1) {
+                int s = cs[i];
+                int e = ce[i];
+                if (this.ignoreCase) {
+                    int ls = RxMatcher.LowerAscii(s);
+                    int le = RxMatcher.LowerAscii(e);
+                    if (ls <= le && chk >= ls && chk <= le) { hit = true; break; }
+                }
+                if (cp >= s && cp <= e) { hit = true; break; }
             }
-            if (cp >= s && cp <= e) { hit = true; break; }
         }
         return cls.neg ? !hit : hit;
     }
 
-    public RxMatch FindFrom(RxNode root, int fromCp) {
+    public RxMatch? FindFrom(RxNode root, int fromCp) {
         for (int s = fromCp; s <= this.text.Count; s = s + 1) {
             for (int g = 0; g <= this.groupCount; g = g + 1) {
                 this.grpStarts[g] = 0 - 1;
@@ -397,15 +410,18 @@ class RxMatcher {
             return this.MatchQuantTail(cur, items, idx + 1, pos, out endPos);
         }
         if (cur.kind == 1) {
-            for (int b = 0; b < cur.children.Count; b = b + 1) {
-                List<int> savedS = this.Snap(this.grpStarts);
-                List<int> savedE = this.Snap(this.grpEnds);
-                int mid = 0 - 1;
-                if (this.MatchNode(cur.children[b], pos, out mid)) {
-                    if (this.MatchSeqAt(items, idx + 1, mid, out endPos)) { return true; }
+            List<RxNode>? ch = cur.children;
+            if (ch != null) {
+                for (int b = 0; b < ch.Count; b = b + 1) {
+                    List<int> savedS = this.Snap(this.grpStarts);
+                    List<int> savedE = this.Snap(this.grpEnds);
+                    int mid = 0 - 1;
+                    if (this.MatchNode(ch[b], pos, out mid)) {
+                        if (this.MatchSeqAt(items, idx + 1, mid, out endPos)) { return true; }
+                    }
+                    this.Restore(savedS, savedE);
+                    if (this.stepExceeded) { endPos = 0 - 1; return false; }
                 }
-                this.Restore(savedS, savedE);
-                if (this.stepExceeded) { endPos = 0 - 1; return false; }
             }
             endPos = 0 - 1;
             return false;
@@ -415,7 +431,8 @@ class RxMatcher {
             List<int> savedS = this.Snap(this.grpStarts);
             List<int> savedE = this.Snap(this.grpEnds);
             int mid = 0 - 1;
-            if (this.MatchNode(cur.sub, pos, out mid)) {
+            RxNode? subNode = cur.sub;
+            if (subNode != null && this.MatchNode(subNode, pos, out mid)) {
                 if (gid > 0 && gid <= this.groupCount) {
                     this.grpStarts[gid] = pos;
                     this.grpEnds[gid] = mid;
@@ -433,7 +450,9 @@ class RxMatcher {
 
     bool MatchNode(RxNode n, int pos, out int endPos) {
         if (n.kind == 0) {
-            return this.MatchSeqAt(n.children, 0, pos, out endPos);
+            List<RxNode>? ch = n.children;
+            if (ch == null) { endPos = pos; return true; }
+            return this.MatchSeqAt(ch, 0, pos, out endPos);
         }
         List<RxNode> wrap = new List<RxNode>();
         wrap.Add(n);
@@ -471,6 +490,8 @@ class RxMatcher {
     }
 
     bool MatchQuantTail(RxNode q, List<RxNode> items, int nextIdx, int pos, out int endPos) {
+        RxNode? subNode = q.sub;
+        if (subNode == null) { endPos = 0 - 1; return false; }
         List<int> positions = new List<int>();
         List<List<int>> snapsS = new List<List<int>>();
         List<List<int>> snapsE = new List<List<int>>();
@@ -481,7 +502,7 @@ class RxMatcher {
         int count = 0;
         while (q.qMax < 0 || count < q.qMax) {
             int nxt = 0 - 1;
-            if (!this.MatchNode(q.sub, curPos, out nxt)) { break; }
+            if (!this.MatchNode(subNode, curPos, out nxt)) { break; }
             if (this.stepExceeded) { endPos = 0 - 1; return false; }
             count = count + 1;
             if (nxt == curPos && count > q.qMin) { break; } // 避免空匹配死循环
@@ -559,9 +580,9 @@ internal static class FormulaRegex {
         return s.Substring(bs, be - bs);
     }
 
-    static bool TryCompile(string pattern, out RxNode root, out int groupCount, out FormulaValue err) {
+    static bool TryCompile(string pattern, out RxNode? root, out int groupCount, out FormulaValue? err) {
         root = null; groupCount = 0; err = null;
-        List<int> pOff = null;
+        List<int> pOff;
         List<int> pCps = FormulaRegex.ToCodePoints(pattern, out pOff);
         RxParser p = new RxParser(pCps);
         root = p.Parse();
@@ -573,7 +594,7 @@ internal static class FormulaRegex {
         return true;
     }
 
-    static FormulaValue ScalarText(List<FormulaValue> a, int idx, FormulaEval.Ctx ctx, out string outStr) {
+    static FormulaValue? ScalarText(List<FormulaValue> a, int idx, FormulaEval.Ctx ctx, out string outStr) {
         outStr = "";
         if (idx >= a.Count || a[idx] == null) { return null; }
         FormulaValue v = FormulaEval.Scalarize(a[idx], ctx);
@@ -588,9 +609,9 @@ internal static class FormulaRegex {
     static FormulaValue FnRegexMatch(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 2 || a.Count > 3) { return FormulaValue.Er(CellError.Value, "REGEXMATCH 需要 2..3 参数"); }
         string txt = ""; string pat = "";
-        FormulaValue e1 = FormulaRegex.ScalarText(a, 0, ctx, out txt);
+        FormulaValue? e1 = FormulaRegex.ScalarText(a, 0, ctx, out txt);
         if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaRegex.ScalarText(a, 1, ctx, out pat);
+        FormulaValue? e2 = FormulaRegex.ScalarText(a, 1, ctx, out pat);
         if (e2 != null) { return e2; }
         bool ic = false;
         if (a.Count >= 3 && a[2] != null && a[2].kind != FValKind.Blank) {
@@ -598,12 +619,14 @@ internal static class FormulaRegex {
             if (nv.kind == FValKind.Error) { return nv; }
             ic = ((int)nv.number) != 0;
         }
-        RxNode root = null; int gc = 0; FormulaValue cerr = null;
-        if (!FormulaRegex.TryCompile(pat, out root, out gc, out cerr)) { return cerr; }
-        List<int> off = null;
+        RxNode? root = null; int gc = 0; FormulaValue? cerr = null;
+        if (!FormulaRegex.TryCompile(pat, out root, out gc, out cerr) || root == null) {
+            return cerr != null ? cerr : FormulaValue.Er(CellError.Value, "正则表达式无效");
+        }
+        List<int> off;
         List<int> cps = FormulaRegex.ToCodePoints(txt, out off);
         RxMatcher m = new RxMatcher(cps, ic, gc);
-        RxMatch hit = m.FindFrom(root, 0);
+        RxMatch? hit = m.FindFrom(root, 0);
         if (m.stepExceeded) { return FormulaValue.Er(CellError.Calc, "正则匹配回溯步数超限"); }
         return FormulaValue.Bl(hit != null);
     }
@@ -613,9 +636,9 @@ internal static class FormulaRegex {
     static FormulaValue FnRegexExtract(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 2 || a.Count > 4) { return FormulaValue.Er(CellError.Value, "REGEXEXTRACT 需要 2..4 参数"); }
         string txt = ""; string pat = "";
-        FormulaValue e1 = FormulaRegex.ScalarText(a, 0, ctx, out txt);
+        FormulaValue? e1 = FormulaRegex.ScalarText(a, 0, ctx, out txt);
         if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaRegex.ScalarText(a, 1, ctx, out pat);
+        FormulaValue? e2 = FormulaRegex.ScalarText(a, 1, ctx, out pat);
         if (e2 != null) { return e2; }
         int mode = 0;
         if (a.Count >= 3 && a[2] != null && a[2].kind != FValKind.Blank) {
@@ -630,19 +653,21 @@ internal static class FormulaRegex {
             if (cv.kind == FValKind.Error) { return cv; }
             ic = ((int)cv.number) != 0;
         }
-        RxNode root = null; int gc = 0; FormulaValue cerr = null;
-        if (!FormulaRegex.TryCompile(pat, out root, out gc, out cerr)) { return cerr; }
-        List<int> off = null;
+        RxNode? root = null; int gc = 0; FormulaValue? cerr = null;
+        if (!FormulaRegex.TryCompile(pat, out root, out gc, out cerr) || root == null) {
+            return cerr != null ? cerr : FormulaValue.Er(CellError.Value, "正则表达式无效");
+        }
+        List<int> off;
         List<int> cps = FormulaRegex.ToCodePoints(txt, out off);
         RxMatcher m = new RxMatcher(cps, ic, gc);
         if (mode == 0) {
-            RxMatch hit = m.FindFrom(root, 0);
+            RxMatch? hit = m.FindFrom(root, 0);
             if (m.stepExceeded) { return FormulaValue.Er(CellError.Calc, "正则匹配超限"); }
             if (hit == null) { return FormulaValue.Er(CellError.NA, "未匹配"); }
             return FormulaValue.Txt(FormulaRegex.SliceCps(txt, off, hit.startCp, hit.endCp));
         }
         if (mode == 2) {
-            RxMatch hit = m.FindFrom(root, 0);
+            RxMatch? hit = m.FindFrom(root, 0);
             if (m.stepExceeded) { return FormulaValue.Er(CellError.Calc, "正则匹配超限"); }
             if (hit == null) { return FormulaValue.Er(CellError.NA, "未匹配"); }
             if (gc <= 0) { return FormulaValue.Txt(FormulaRegex.SliceCps(txt, off, hit.startCp, hit.endCp)); }
@@ -659,7 +684,7 @@ internal static class FormulaRegex {
         List<FormulaValue> all = new List<FormulaValue>();
         int cur = 0;
         while (cur <= cps.Count && all.Count < 10000) {
-            RxMatch hit = m.FindFrom(root, cur);
+            RxMatch? hit = m.FindFrom(root, cur);
             if (m.stepExceeded) { return FormulaValue.Er(CellError.Calc, "正则匹配超限"); }
             if (hit == null) { break; }
             all.Add(FormulaValue.Txt(FormulaRegex.SliceCps(txt, off, hit.startCp, hit.endCp)));
@@ -701,11 +726,11 @@ internal static class FormulaRegex {
     static FormulaValue FnRegexReplace(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 3 || a.Count > 5) { return FormulaValue.Er(CellError.Value, "REGEXREPLACE 需要 3..5 参数"); }
         string txt = ""; string pat = ""; string repl = "";
-        FormulaValue e1 = FormulaRegex.ScalarText(a, 0, ctx, out txt);
+        FormulaValue? e1 = FormulaRegex.ScalarText(a, 0, ctx, out txt);
         if (e1 != null) { return e1; }
-        FormulaValue e2 = FormulaRegex.ScalarText(a, 1, ctx, out pat);
+        FormulaValue? e2 = FormulaRegex.ScalarText(a, 1, ctx, out pat);
         if (e2 != null) { return e2; }
-        FormulaValue e3 = FormulaRegex.ScalarText(a, 2, ctx, out repl);
+        FormulaValue? e3 = FormulaRegex.ScalarText(a, 2, ctx, out repl);
         if (e3 != null) { return e3; }
         int occ = 0;
         if (a.Count >= 4 && a[3] != null && a[3].kind != FValKind.Blank) {
@@ -719,15 +744,17 @@ internal static class FormulaRegex {
             if (cv.kind == FValKind.Error) { return cv; }
             ic = ((int)cv.number) != 0;
         }
-        RxNode root = null; int gc = 0; FormulaValue cerr = null;
-        if (!FormulaRegex.TryCompile(pat, out root, out gc, out cerr)) { return cerr; }
-        List<int> off = null;
+        RxNode? root = null; int gc = 0; FormulaValue? cerr = null;
+        if (!FormulaRegex.TryCompile(pat, out root, out gc, out cerr) || root == null) {
+            return cerr != null ? cerr : FormulaValue.Er(CellError.Value, "正则表达式无效");
+        }
+        List<int> off;
         List<int> cps = FormulaRegex.ToCodePoints(txt, out off);
         RxMatcher m = new RxMatcher(cps, ic, gc);
         List<RxMatch> hits = new List<RxMatch>();
         int cur = 0;
         while (cur <= cps.Count && hits.Count < 10000) {
-            RxMatch hit = m.FindFrom(root, cur);
+            RxMatch? hit = m.FindFrom(root, cur);
             if (m.stepExceeded) { return FormulaValue.Er(CellError.Calc, "正则替换超限"); }
             if (hit == null) { break; }
             hits.Add(hit);

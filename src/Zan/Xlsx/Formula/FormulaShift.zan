@@ -32,7 +32,7 @@ public static class FormulaShift {
 
     // 平移入口。formulaText 带/不带前导 '=' 均可（带的原样保留）。
     public static string Shift(string formulaText, int originRow, int originCol, int dRow, int dCol) {
-        if (formulaText == null) { return null; }
+        if (formulaText == null) { return ""; }
         int len = formulaText.Length;
         StringBuilder sb = new StringBuilder();
         int i = 0;
@@ -126,7 +126,7 @@ public static class FormulaShift {
 
     // 词 → 引用。列字母双射 26 进制（XFD 上限 16384 内），行 1..1048576。
     // 列字母 ≥4、假列（XFE）、越界行、悬空 '$'、尾部杂字符一律 null（不当引用动）。
-    private static RefWord ParseRefWord(string w) {
+    private static RefWord? ParseRefWord(string w) {
         if (w == null || w.Length == 0 || w.Length > 12) { return null; }
         RefWord r = new RefWord();
         r.cell = false;
@@ -215,7 +215,7 @@ public static class FormulaShift {
     private static int ShiftWordUnit(string text, int i, int we, StringBuilder sb, int dRow, int dCol) {
         int len = text.Length;
         string w = text.Substring(i, we - i);
-        RefWord rw = FormulaShift.ParseRefWord(w);
+        RefWord? rw = FormulaShift.ParseRefWord(w);
         if (rw == null) { sb.Append(w); return we; }                       // 名字/函数形词——不动
         // 单格引用（可带 :尾）。
         if (!rw.colOnly && !rw.rowOnly) {
@@ -223,7 +223,7 @@ public static class FormulaShift {
                 int s2 = we + 1;
                 if (s2 < len && FormulaShift.IsWordStart(text[s2])) {
                     int we2 = FormulaShift.ScanWord(text, s2);
-                    RefWord rw2 = FormulaShift.ParseRefWord(text.Substring(s2, we2 - s2));
+                    RefWord? rw2 = FormulaShift.ParseRefWord(text.Substring(s2, we2 - s2));
                     if (rw2 != null && rw2.cell) {
                         return FormulaShift.EmitCellRange(text, i, we2, sb, rw, rw2, dRow, dCol);
                     }
@@ -258,7 +258,7 @@ public static class FormulaShift {
         if (rw.colOnly) {
             if (we < len && text[we] == 58 && we + 1 < len && FormulaShift.IsWordStart(text[we + 1])) {
                 int we2 = FormulaShift.ScanWord(text, we + 1);
-                RefWord rw2 = FormulaShift.ParseRefWord(text.Substring(we + 1, we2 - we - 1));
+                RefWord? rw2 = FormulaShift.ParseRefWord(text.Substring(we + 1, we2 - we - 1));
                 if (rw2 != null && rw2.colOnly) {
                     return FormulaShift.EmitColPair(text, i, we2, sb, rw, rw2, dCol);
                 }
@@ -271,7 +271,7 @@ public static class FormulaShift {
             int nb2 = text[we + 1];
             if (FormulaShift.IsWordStart(nb2) || (nb2 >= 48 && nb2 <= 57)) {
                 int we2 = FormulaShift.ScanWord(text, we + 1);
-                RefWord rw2 = FormulaShift.ParseRefWord(text.Substring(we + 1, we2 - we - 1));
+                RefWord? rw2 = FormulaShift.ParseRefWord(text.Substring(we + 1, we2 - we - 1));
                 if (rw2 != null && rw2.rowOnly) {
                     return FormulaShift.EmitRowPair(text, i, we2, sb, rw, rw2, dRow);
                 }
@@ -304,9 +304,9 @@ public static class FormulaShift {
         bool secondOk = FormulaShift.IsWordStart(c2) || (c2 >= 48 && c2 <= 57);   // 5 / $5 均可
         if (pure && ne < len && text[ne] == 58 && secondOk) {
             int we2 = FormulaShift.ScanWord(text, ne + 1);
-            RefWord rw2 = FormulaShift.ParseRefWord(text.Substring(ne + 1, we2 - ne - 1));
+            RefWord? rw2 = FormulaShift.ParseRefWord(text.Substring(ne + 1, we2 - ne - 1));
             if (rw2 != null && rw2.rowOnly) {
-                RefWord rw1 = FormulaShift.ParseRefWord(text.Substring(i, ne - i));
+                RefWord? rw1 = FormulaShift.ParseRefWord(text.Substring(i, ne - i));
                 if (rw1 != null && rw1.rowOnly) {
                     return FormulaShift.EmitRowPair(text, i, we2, sb, rw1, rw2, dRow);
                 }

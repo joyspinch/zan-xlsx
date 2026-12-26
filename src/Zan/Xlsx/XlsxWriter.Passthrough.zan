@@ -10,7 +10,7 @@ namespace Zan.Xlsx;
 public partial class XlsxWriter {
     // sheetFormatPr：只改两个建模属性，其它（baseColWidth/outlineLevel/…）保留。
     private void OverlayFormatPr(XmlNode root, Sheet sheet) {
-        XmlNode fp = root.Element("sheetFormatPr");
+        XmlNode? fp = root.Element("sheetFormatPr");
         if (fp == null) {
             this.UpsertXml(root, "sheetFormatPr", this.FormatPrXml(sheet));
             return;
@@ -22,7 +22,7 @@ public partial class XlsxWriter {
     // 原 <row>/<col> 上模型未建模属性 → " name=\"v\"" 串（按行/列下标）。
     private static Dictionary<int, string> CollectRowExtras(XmlNode root) {
         Dictionary<int, string> map = new Dictionary<int, string>();
-        XmlNode data = root.Element("sheetData");
+        XmlNode? data = root.Element("sheetData");
         if (data == null) { return map; }
         List<XmlNode> rows = data.Elements("row");
         for (int i = 0; i < rows.Count; i = i + 1) {
@@ -37,7 +37,7 @@ public partial class XlsxWriter {
 
     private static Dictionary<int, string> CollectColExtras(XmlNode root) {
         Dictionary<int, string> map = new Dictionary<int, string>();
-        XmlNode cols = root.Element("cols");
+        XmlNode? cols = root.Element("cols");
         if (cols == null) { return map; }
         List<XmlNode> items = cols.Elements("col");
         for (int i = 0; i < items.Count; i = i + 1) {
@@ -59,10 +59,11 @@ public partial class XlsxWriter {
     }
 
     private static string ExtraAttrs(XmlNode n, List<string> known) {
-        if (n.attrs == null) { return ""; }
+        List<XmlAttribute>? nat = n.attrs;
+        if (nat == null) { return ""; }
         StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < n.attrs.Count; i = i + 1) {
-            XmlAttribute a = n.attrs[i];
+        for (int i = 0; i < nat.Count; i = i + 1) {
+            XmlAttribute a = nat[i];
             if (XlsxWriter.NameIn(known, a.name)) { continue; }
             sb.Append(" " + a.name + "=\"" + XlsxWriter.EscAttr(a.value) + "\"");
         }
@@ -127,13 +128,14 @@ public partial class XlsxWriter {
     private static List<XmlNode> FragmentElements(string xml) {
         List<XmlNode> list = new List<XmlNode>();
         if (xml.Length == 0) { return list; }
-        XmlDocument frag = null;
+        XmlDocument? frag = null;
         try {
             frag = XmlDocument.Parse("<frag>" + xml + "</frag>");
         } catch (XmlException e) {
             return list;
         }
-        XmlNode root = frag.RootElement();
+        if (frag == null) { return list; }
+        XmlNode? root = frag.RootElement();
         if (root == null) { return list; }
         return root.ElementChildren();
     }
@@ -143,25 +145,28 @@ public partial class XlsxWriter {
         List<XmlNode> frag = XlsxWriter.FragmentElements(xml);
         if (frag.Count == 0) { return; }
         int idx = XlsxWriter.IndexOfChild(root, localName);
-        if (idx >= 0) { root.children[idx] = frag[0]; return; }
+        List<XmlNode>? rch = root.children;
+        if (idx >= 0 && rch != null) { rch[idx] = frag[0]; return; }
         XlsxWriter.InsertByRankIn(root, frag[0], XlsxWriter.WorksheetRank(localName),
             XlsxWriter.WorksheetOrder());
     }
 
     private static int IndexOfChild(XmlNode root, string localName) {
-        if (root.children == null) { return 0 - 1; }
-        for (int i = 0; i < root.children.Count; i = i + 1) {
-            XmlNode c = root.children[i];
+        List<XmlNode>? rch = root.children;
+        if (rch == null) { return 0 - 1; }
+        for (int i = 0; i < rch.Count; i = i + 1) {
+            XmlNode c = rch[i];
             if (c.kind == 0 && XmlNode.LocalNameOf(c.name) == localName) { return i; }
         }
         return 0 - 1;
     }
 
     private static void RemoveChild(XmlNode root, string localName) {
-        if (root.children == null) { return; }
+        List<XmlNode>? rch = root.children;
+        if (rch == null) { return; }
         List<XmlNode> kept = new List<XmlNode>();
-        for (int i = 0; i < root.children.Count; i = i + 1) {
-            XmlNode c = root.children[i];
+        for (int i = 0; i < rch.Count; i = i + 1) {
+            XmlNode c = rch[i];
             if (c.kind == 0 && XmlNode.LocalNameOf(c.name) == localName) { continue; }
             kept.Add(c);
         }
@@ -170,15 +175,16 @@ public partial class XlsxWriter {
 
     // 按 schema 序插入：插到第一个"序位更大"的已知元素之前；本表不认识的元素跳过。
     private static void InsertByRankIn(XmlNode root, XmlNode node, int rank, List<string> order) {
-        if (root.children == null) { root.AddChild(node); return; }
-        if (rank < 0) { root.children.Add(node); return; }
-        for (int i = 0; i < root.children.Count; i = i + 1) {
-            XmlNode c = root.children[i];
+        List<XmlNode>? rch = root.children;
+        if (rch == null) { root.AddChild(node); return; }
+        if (rank < 0) { rch.Add(node); return; }
+        for (int i = 0; i < rch.Count; i = i + 1) {
+            XmlNode c = rch[i];
             if (c.kind != 0) { continue; }
             int r = XlsxWriter.RankIn(order, XmlNode.LocalNameOf(c.name));
-            if (r >= 0 && r > rank) { root.children.Insert(i, node); return; }
+            if (r >= 0 && r > rank) { rch.Insert(i, node); return; }
         }
-        root.children.Add(node);
+        rch.Add(node);
     }
 
     private static int RankIn(List<string> order, string localName) {
@@ -319,7 +325,8 @@ public partial class XlsxWriter {
         sb.Append("<c r=\"").Append(column).Append(row + 1).Append("\"");
         if (c.styleId != 0) { sb.Append(" s=\"").Append(c.styleId).Append("\""); }
         // 公式单元格：t 按缓存值种类落在 <c> 上；动态数组溢出源落 t="array" ref="..."。
-        if (c.formula != null) {
+        string? cf = c.formula;
+        if (cf != null) {
             if (c.kind == CellValueKind.Text) { sb.Append(" t=\"str\""); }
             else if (c.kind == CellValueKind.Bool) { sb.Append(" t=\"b\""); }
             else if (c.kind == CellValueKind.Error) { sb.Append(" t=\"e\""); }
@@ -330,12 +337,14 @@ public partial class XlsxWriter {
                     && sr.minRow == row && sr.minCol == col && sr.Area() > 1;
             }
             if (isSpillOrigin) {
-                sb.Append("><f t=\"array\" ref=\"").Append(A1.RangeName(sr)).Append("\">");
-                OoxmlPackage.AppendEscapedXmlText(sb, c.formula, 0);
+                sb.Append("><f t=\"array\" ref=\"");
+                sb.Append(A1.RangeName(sr));
+                sb.Append("\">");
+                OoxmlPackage.AppendEscapedXmlText(sb, cf, 0);
                 sb.Append("</f>");
             } else {
                 sb.Append("><f>");
-                OoxmlPackage.AppendEscapedXmlText(sb, c.formula, 0);
+                OoxmlPackage.AppendEscapedXmlText(sb, cf, 0);
                 sb.Append("</f>");
             }
             this.WriteCachedValueFast(sb, sheet, c, numScratch);
@@ -410,19 +419,19 @@ public partial class XlsxWriter {
         }
         bool hasRaw = sheet.richTextRaw != null && sheet.richTextRaw.Count > 0 && sheet.richTextPlain != null;
         bool hasRuns = sheet.richTextRuns != null && sheet.richTextRuns.Count > 0;
-        Dictionary<long, int> cellRemap = (hasRaw || hasRuns) ? new Dictionary<long, int>() : null;
+        Dictionary<long, int>? cellRemap = (hasRaw || hasRuns) ? new Dictionary<long, int>() : null;
         this.ssRemap.Add(remap);
         this.ssCellRemap.Add(cellRemap);
         List<int> colKeys = new List<int>(32);
         foreach (int rkRow in sheet.rows) {
-            Row row = null;
-            if (!sheet.rows.TryGetValue(rkRow, out row) || row == null) { continue; }
+            Row row;
+            if (!sheet.rows.TryGetValue(rkRow, out row)) { continue; }
             row.CopyColumnIndexes(colKeys);
             for (int k = 0; k < colKeys.Count; k = k + 1) {
-                Cell c = null;
+                Cell c;
                 if (!row.TryGetCell(colKeys[k], out c)) { continue; }
                 if (c.formula != null || c.kind != CellValueKind.Text || c.textId < 0) { continue; }
-                if (hasRaw || hasRuns) {
+                if (cellRemap != null) {
                     // 同一个 textId 可同时用于普通文本和多种富文本，先按坐标处理例外。
                     long rk = Sheet.RichKey(row.index, colKeys[k]);
                     if (hasRaw) {
@@ -435,7 +444,7 @@ public partial class XlsxWriter {
                             continue;
                         }
                     }
-                    List<CellRichRun> runs = hasRuns ? sheet.GetCellRichRuns(row.index, colKeys[k]) : null;
+                    List<CellRichRun>? runs = hasRuns ? sheet.GetCellRichRuns(row.index, colKeys[k]) : null;
                     if (runs != null && runs.Count > 0) {
                         string rXml = XlsxWriter.SerializeRichRunsXml(runs);
                         if (rXml.Length > 0) {
@@ -516,8 +525,8 @@ public partial class XlsxWriter {
 
     // 单元格级富文本重映射优先；未命中退回 textId → 全局 sharedStrings id。
     private int CellStringId(int sheetOrder, int row, int col, int textId) {
-        if (this.ssCellRemap != null && sheetOrder >= 0 && sheetOrder < this.ssCellRemap.Count) {
-            Dictionary<long, int> cr = this.ssCellRemap[sheetOrder];
+        if (sheetOrder >= 0 && sheetOrder < this.ssCellRemap.Count) {
+            Dictionary<long, int>? cr = this.ssCellRemap[sheetOrder];
             if (cr != null && cr.Count > 0) {
                 long rk = Sheet.RichKey(row, col);
                 int rgid = 0 - 1;
@@ -994,11 +1003,13 @@ public partial class XlsxWriter {
     }
 
     private void OverlaySheetPrFit(XmlNode root, Sheet sheet) {
-        XmlNode sp = root.Element("sheetPr");
+        XmlNode? sp = root.Element("sheetPr");
         if (sheet.fitToWidth <= 0 && sheet.fitToHeight <= 0) {
             if (sp != null) {
                 XlsxWriter.RemoveChild(sp, "pageSetUpPr");
-                if ((sp.children == null || sp.children.Count == 0) && (sp.attrs == null || sp.attrs.Count == 0)) {
+                List<XmlNode>? spCh = sp.children;
+                List<XmlAttribute>? spAt = sp.attrs;
+                if ((spCh == null || spCh.Count == 0) && (spAt == null || spAt.Count == 0)) {
                     XlsxWriter.RemoveChild(root, "sheetPr");
                 }
             }
@@ -1008,7 +1019,7 @@ public partial class XlsxWriter {
             this.UpsertXml(root, "sheetPr", "<sheetPr><pageSetUpPr fitToPage=\"1\"/></sheetPr>");
             return;
         }
-        XmlNode ps = sp.Element("pageSetUpPr");
+        XmlNode? ps = sp.Element("pageSetUpPr");
         if (ps != null) {
             ps.SetAttr("fitToPage", "1");
             return;
@@ -1048,24 +1059,27 @@ public partial class XlsxWriter {
     }
 
     private void PreloadPackageDxfs() {
-        if (this.package == null || this.package.stylesPath == null || this.package.stylesPath.Length == 0) { return; }
-        byte[] bytes = this.package.PartBytes(this.package.stylesPath);
+        XlsxPackage? pkg = this.package;
+        if (pkg == null || pkg.stylesPath == null || pkg.stylesPath.Length == 0) { return; }
+        byte[]? bytes = pkg.PartBytes(pkg.stylesPath);
         if (bytes == null || bytes.Length == 0) { return; }
         try {
             XmlDocument sDoc = XmlDocument.Parse(Encoding.GetString(bytes));
-            XmlNode root = sDoc != null ? sDoc.RootElement() : null;
-            if (root == null || root.children == null) { return; }
-            XmlNode dxfsEl = null;
-            for (int i = 0; i < root.children.Count; i = i + 1) {
-                XmlNode ch = root.children[i];
+            XmlNode? root = sDoc != null ? sDoc.RootElement() : null;
+            List<XmlNode>? rch = root != null ? root.children : null;
+            if (rch == null) { return; }
+            XmlNode? dxfsEl = null;
+            for (int i = 0; i < rch.Count; i = i + 1) {
+                XmlNode ch = rch[i];
                 if (ch.kind == 0 && XmlNode.LocalNameOf(ch.name) == "dxfs") {
                     dxfsEl = ch;
                     break;
                 }
             }
-            if (dxfsEl == null || dxfsEl.children == null) { return; }
-            for (int i = 0; i < dxfsEl.children.Count; i = i + 1) {
-                XmlNode dn = dxfsEl.children[i];
+            List<XmlNode>? dch = dxfsEl != null ? dxfsEl.children : null;
+            if (dch == null) { return; }
+            for (int i = 0; i < dch.Count; i = i + 1) {
+                XmlNode dn = dch[i];
                 if (dn.kind != 0 || XmlNode.LocalNameOf(dn.name) != "dxf") { continue; }
                 StringBuilder dsb = new StringBuilder();
                 XmlDocument.WriteNode(dsb, dn, 0, false);
@@ -1082,11 +1096,12 @@ public partial class XlsxWriter {
     }
 
     private void CollectAllDxfs(Workbook doc) {
+        XlsxPackage? pkg = this.package;
         for (int i = 0; i < doc.SheetCount; i = i + 1) {
-            Sheet sh = doc.SheetAt(i);
+            Sheet? sh = doc.SheetAt(i);
             if (sh == null || sh.condFormats == null) { continue; }
             // 透传模式下未修改条件格式的表原样沿用原 sheet XML 与原 dxf 前缀下标，无需重复追加 dxf。
-            if (this.package != null && !sh.condFormatsModified && this.package.PartForSheet(sh.id) != "") {
+            if (pkg != null && !sh.condFormatsModified && pkg.PartForSheet(sh.id) != "") {
                 continue;
             }
             for (int k = 0; k < sh.condFormats.Count; k = k + 1) {
@@ -1224,29 +1239,31 @@ public partial class XlsxWriter {
         return sb.ToString();
     }
 
-    private static XmlNode FindChildLocal(XmlNode parent, string localName) {
-        if (parent == null || parent.children == null) { return null; }
-        for (int i = 0; i < parent.children.Count; i = i + 1) {
-            XmlNode c = parent.children[i];
+    private static XmlNode? FindChildLocal(XmlNode? parent, string localName) {
+        List<XmlNode>? pch = parent != null ? parent.children : null;
+        if (pch == null) { return null; }
+        for (int i = 0; i < pch.Count; i = i + 1) {
+            XmlNode c = pch[i];
             if (c.kind == 0 && XmlNode.LocalNameOf(c.name) == localName) { return c; }
         }
         return null;
     }
 
-    private static XmlNode FindDescendantLocal(XmlNode root, string localName) {
-        if (root == null || root.children == null) { return null; }
-        for (int i = 0; i < root.children.Count; i = i + 1) {
-            XmlNode c = root.children[i];
+    private static XmlNode? FindDescendantLocal(XmlNode? root, string localName) {
+        List<XmlNode>? rch = root != null ? root.children : null;
+        if (rch == null) { return null; }
+        for (int i = 0; i < rch.Count; i = i + 1) {
+            XmlNode c = rch[i];
             if (c.kind != 0) { continue; }
             if (XmlNode.LocalNameOf(c.name) == localName) { return c; }
-            XmlNode sub = XlsxWriter.FindDescendantLocal(c, localName);
+            XmlNode? sub = XlsxWriter.FindDescendantLocal(c, localName);
             if (sub != null) { return sub; }
         }
         return null;
     }
 
     private static void SetChildInt(XmlNode parent, string localName, int val) {
-        XmlNode child = XlsxWriter.FindChildLocal(parent, localName);
+        XmlNode? child = XlsxWriter.FindChildLocal(parent, localName);
         if (child == null) { return; }
         child.children = new List<XmlNode>();
         child.AddChild(XmlNode.NewText(val.ToString()));
@@ -1254,13 +1271,13 @@ public partial class XlsxWriter {
 
     private static void UpdatePicAnchorNode(XmlNode anc, SheetPicture pic) {
         if (anc == null || pic == null) { return; }
-        XmlNode fromEl = XlsxWriter.FindChildLocal(anc, "from");
+        XmlNode? fromEl = XlsxWriter.FindChildLocal(anc, "from");
         if (fromEl != null) {
             XlsxWriter.SetChildInt(fromEl, "col", pic.anchorCol);
             XlsxWriter.SetChildInt(fromEl, "row", pic.anchorRow);
         }
         if (pic.toCol >= 0 && pic.toRow >= 0) {
-            XmlNode toEl = XlsxWriter.FindChildLocal(anc, "to");
+            XmlNode? toEl = XlsxWriter.FindChildLocal(anc, "to");
             if (toEl != null) {
                 XlsxWriter.SetChildInt(toEl, "col", pic.toCol);
                 XlsxWriter.SetChildInt(toEl, "row", pic.toRow);
@@ -1298,9 +1315,9 @@ public partial class XlsxWriter {
         }
     }
 
-    private void CollectNonChartDrawing(XlsxPackage pkg, string sheetPath, Sheet sh, bool rebuildPictures,
-        List<OoxmlRelEntry> origSheetRels, Dictionary<string, bool> excluded,
-        List<XmlNode> keptAnchors, List<OoxmlRelEntry> keptDrawingRels, out XmlNode origDrawingRoot) {
+    private void CollectNonChartDrawing(XlsxPackage? pkg, string sheetPath, Sheet sh, bool rebuildPictures,
+        List<OoxmlRelEntry>? origSheetRels, Dictionary<string, bool> excluded,
+        List<XmlNode> keptAnchors, List<OoxmlRelEntry> keptDrawingRels, out XmlNode? origDrawingRoot) {
         origDrawingRoot = null;
         if (pkg == null || origSheetRels == null) { return; }
         string origDrawingPath = "";
@@ -1315,9 +1332,9 @@ public partial class XlsxWriter {
         string origDRelsPath = OoxmlPackage.RelsPathFor(origDrawingPath);
         if (!excluded.ContainsKey(origDRelsPath)) { excluded.Add(origDRelsPath, true); }
 
-        byte[] dBytes = pkg.PartBytes(origDrawingPath);
+        byte[]? dBytes = pkg.PartBytes(origDrawingPath);
         if (dBytes != null) {
-            XmlDocument dDoc = null;
+            XmlDocument? dDoc = null;
             try {
                 dDoc = XmlDocument.Parse(Encoding.GetString(dBytes));
             } catch (XmlException e) {
@@ -1325,10 +1342,11 @@ public partial class XlsxWriter {
             }
             if (dDoc != null) {
                 origDrawingRoot = dDoc.RootElement();
-                if (origDrawingRoot != null && origDrawingRoot.children != null) {
+                List<XmlNode>? dch = origDrawingRoot != null ? origDrawingRoot.children : null;
+                if (dch != null) {
                     int picIdx = 0;
-                    for (int i = 0; i < origDrawingRoot.children.Count; i = i + 1) {
-                        XmlNode anc = origDrawingRoot.children[i];
+                    for (int i = 0; i < dch.Count; i = i + 1) {
+                        XmlNode anc = dch[i];
                         if (anc.kind != 0) { continue; }
                         if (XlsxWriter.FindDescendantLocal(anc, "chart") != null) { continue; }
                         if (XlsxWriter.FindDescendantLocal(anc, "pic") != null) {
@@ -1343,7 +1361,7 @@ public partial class XlsxWriter {
             }
         }
 
-        List<OoxmlRelEntry> dRels = OoxmlPackage.ParseRels(pkg.PartBytes(origDRelsPath));
+        List<OoxmlRelEntry>? dRels = OoxmlPackage.ParseRels(pkg.PartBytes(origDRelsPath));
         if (dRels != null) {
             for (int i = 0; i < dRels.Count; i = i + 1) {
                 OoxmlRelEntry rel = dRels[i];
@@ -1361,9 +1379,9 @@ public partial class XlsxWriter {
     }
 
     private void BuildDrawingAndCharts(Sheet sh, string sheetPath, string drawingPath, string drawRid,
-        List<OoxmlRelEntry> origSheetRels, List<XmlNode> keptAnchors, List<OoxmlRelEntry> keptDrawingRels,
-        XmlNode origDrawingRoot, ref int nextChart, ref int nextMedia, bool emitPictures,
-        List<string> chartPaths, List<string> mediaExts, List<ZipEntry> entries, Dictionary<string, bool> used) {
+        List<OoxmlRelEntry>? origSheetRels, List<XmlNode>? keptAnchors, List<OoxmlRelEntry>? keptDrawingRels,
+        XmlNode? origDrawingRoot, ref int nextChart, ref int nextMedia, bool emitPictures,
+        List<string> chartPaths, List<string> mediaExts, List<ZipEntry> entries, Dictionary<string, bool>? used) {
         int rNext = OoxmlPackage.MaxRelNumber(keptDrawingRels) + 1;
         List<string> chartRids = new List<string>();
         List<string> chartTargets = new List<string>();
@@ -1392,7 +1410,8 @@ public partial class XlsxWriter {
         if (emitPictures && sh.pictures != null) {
             for (int i = 0; i < sh.pictures.Count; i = i + 1) {
                 SheetPicture pic = sh.pictures[i];
-                if (pic == null || pic.data == null || pic.data.Length == 0) {
+                byte[]? picData = pic != null ? pic.data : null;
+                if (pic == null || picData == null || picData.Length == 0) {
                     picRids.Add("");
                     continue;
                 }
@@ -1409,7 +1428,7 @@ public partial class XlsxWriter {
                 rNext = rNext + 1;
                 picRids.Add(rid);
                 picTargets.Add("../media/" + OoxmlPackage.BaseName(mp));
-                entries.Add(new ZipEntry(mp, pic.data));
+                entries.Add(new ZipEntry(mp, picData));
             }
         }
 
@@ -1446,13 +1465,13 @@ public partial class XlsxWriter {
         entries.Add(new ZipEntry(drawingPath, Encoding.GetBytes(drawingXml)));
     }
 
-    private static void WriteSheetRels(string spRels, List<OoxmlRelEntry> origSheetRels,
+    private static void WriteSheetRels(string spRels, List<OoxmlRelEntry>? origSheetRels,
         bool stripDrawing, bool stripComments, bool stripHyperlinks, bool stripPivots, bool stripTables,
-        string drawRid, string drawTarget,
-        string commentRid, string commentTarget,
-        List<string> hlRelIds, List<string> hlRelTargets,
-        List<string> ptRelIds, List<string> ptRelTargets,
-        List<string> tblRelIds, List<string> tblRelTargets,
+        string? drawRid, string? drawTarget,
+        string? commentRid, string? commentTarget,
+        List<string>? hlRelIds, List<string>? hlRelTargets,
+        List<string>? ptRelIds, List<string>? ptRelTargets,
+        List<string>? tblRelIds, List<string>? tblRelTargets,
         List<ZipEntry> entries) {
         int count = 0;
         StringBuilder sRels = new StringBuilder();
@@ -1538,7 +1557,7 @@ public partial class XlsxWriter {
         }
     }
 
-    private static bool HasNonEmptyString(List<string> list) {
+    private static bool HasNonEmptyString(List<string>? list) {
         if (list == null) { return false; }
         for (int i = 0; i < list.Count; i = i + 1) {
             if (list[i] != null && list[i].Length > 0) { return true; }
@@ -1550,12 +1569,13 @@ public partial class XlsxWriter {
         List<XmlNode> frag = XlsxWriter.FragmentElements(xml);
         if (frag.Count == 0) { return; }
         int idx = XlsxWriter.IndexOfChild(root, localName);
-        if (idx >= 0) { root.children[idx] = frag[0]; return; }
+        List<XmlNode>? rch = root.children;
+        if (idx >= 0 && rch != null) { rch[idx] = frag[0]; return; }
         XlsxWriter.InsertByRankIn(root, frag[0], XlsxWriter.WorkbookRank(localName),
             XlsxWriter.WorkbookOrder());
     }
 
-    private string HyperlinksXml(Sheet sheet, List<string> linkRids) {
+    private string HyperlinksXml(Sheet sheet, List<string>? linkRids) {
         if (sheet == null || sheet.hyperlinks == null || sheet.hyperlinks.Count == 0) { return ""; }
         StringBuilder sb = new StringBuilder();
         sb.Append("<hyperlinks>");
@@ -1587,7 +1607,7 @@ public partial class XlsxWriter {
         return sb.ToString();
     }
 
-    private string DefinedNamesXml(Workbook doc, Dictionary<int, int> outIndex) {
+    private string DefinedNamesXml(Workbook doc, Dictionary<int, int>? outIndex) {
         if (doc == null || doc.definedNames == null || doc.definedNames.Count == 0) { return ""; }
         StringBuilder sb = new StringBuilder();
         sb.Append("<definedNames>");
@@ -1711,7 +1731,7 @@ public partial class XlsxWriter {
                 if (it == null) { continue; }
                 Sheet src = sheet;
                 if (doc != null && it.dataSheetId > 0 && it.dataSheetId != sheet.id) {
-                    Sheet other = doc.GetSheet(it.dataSheetId);
+                    Sheet? other = doc.GetSheet(it.dataSheetId);
                     if (other != null) { src = other; }
                 }
                 string sname = XlsxWriter.QuoteSheetNameIfNeeded(src.name);
@@ -1728,16 +1748,17 @@ public partial class XlsxWriter {
 
     private void OverlaySparklinesExt(XmlNode root, Workbook doc, Sheet sheet) {
         string spkExt = this.SparklineExtXml(doc, sheet);
-        XmlNode extLst = root.Element("extLst");
+        XmlNode? extLst = root.Element("extLst");
         if (extLst == null) {
             if (spkExt.Length == 0) { return; }
             this.UpsertXml(root, "extLst", "<extLst>" + spkExt + "</extLst>");
             return;
         }
         List<XmlNode> kept = new List<XmlNode>();
-        if (extLst.children != null) {
-            for (int i = 0; i < extLst.children.Count; i = i + 1) {
-                XmlNode ch = extLst.children[i];
+        List<XmlNode>? ech = extLst.children;
+        if (ech != null) {
+            for (int i = 0; i < ech.Count; i = i + 1) {
+                XmlNode ch = ech[i];
                 if (ch.kind == 0 && XmlNode.LocalNameOf(ch.name) == "ext") {
                     string uri = ch.AttrOr("uri", "").ToUpper();
                     if (uri == "{05C60535-1F16-4FD2-B633-F4F36F0B64E0}") { continue; }
@@ -1799,17 +1820,18 @@ public partial class XlsxWriter {
         return sb.ToString();
     }
 
-    private string BuildDrawingPartXml(Sheet sh, List<string> chartRids, List<string> picRids,
-        List<XmlNode> keptAnchors, XmlNode origDrawingRoot) {
+    private string BuildDrawingPartXml(Sheet sh, List<string> chartRids, List<string>? picRids,
+        List<XmlNode>? keptAnchors, XmlNode? origDrawingRoot) {
         StringBuilder sb = new StringBuilder();
         sb.Append(XlsxWriter.Head());
         sb.Append("<xdr:wsDr");
-        if (origDrawingRoot != null && origDrawingRoot.attrs != null && origDrawingRoot.attrs.Count > 0) {
+        List<XmlAttribute>? dat = origDrawingRoot != null ? origDrawingRoot.attrs : null;
+        if (dat != null && dat.Count > 0) {
             bool hasXdr = false;
             bool hasA = false;
             bool hasR = false;
-            for (int i = 0; i < origDrawingRoot.attrs.Count; i = i + 1) {
-                XmlAttribute attr = origDrawingRoot.attrs[i];
+            for (int i = 0; i < dat.Count; i = i + 1) {
+                XmlAttribute attr = dat[i];
                 if (attr.name == "xmlns:xdr") { hasXdr = true; }
                 else if (attr.name == "xmlns:a") { hasA = true; }
                 else if (attr.name == "xmlns:r") { hasR = true; }
@@ -1922,7 +1944,7 @@ public partial class XlsxWriter {
         int cEnd = dr.maxCol;
         bool hasHeader = false;
         if (rEnd > rStart && cEnd > cStart) {
-            Cell hCell = sh.GetCell(rStart, cStart + 1);
+            Cell? hCell = sh.GetCell(rStart, cStart + 1);
             if (hCell != null && hCell.kind == CellValueKind.Text) { hasHeader = true; }
         }
         int dataRowStart = hasHeader ? (rStart + 1) : rStart;

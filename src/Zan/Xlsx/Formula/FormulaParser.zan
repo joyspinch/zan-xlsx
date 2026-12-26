@@ -63,7 +63,7 @@ public class FormulaParser {
     }
 
     // 解析入口。失败返回 null。
-    public FNode Parse(string text) {
+    public FNode? Parse(string text) {
         this.error = "";
         if (text == null) { this.error = "公式为 null"; return null; }
         string t = text;
@@ -77,7 +77,7 @@ public class FormulaParser {
         this.pos = 0;
         this.depth = 0;
         this.nodeCount = 0;
-        FNode root = this.ParseExpr();
+        FNode? root = this.ParseExpr();
         if (root == null) {
             this.ClearActiveTokens();
             return null;
@@ -154,7 +154,7 @@ public class FormulaParser {
                 continue;
             }
             if (c == 35) {
-                string hit = FormulaParser.MatchErrorLiteral(s, i);
+                string? hit = FormulaParser.MatchErrorLiteral(s, i);
                 if (hit != null) {
                     this.EmitToken("err", hit, 0.0);
                     i = i + hit.Length;
@@ -232,7 +232,7 @@ public class FormulaParser {
                 if (c == 60 && c2 == 61) { this.EmitToken("op", "<=", 0.0); i = i + 2; continue; }
                 if (c == 62 && c2 == 61) { this.EmitToken("op", ">=", 0.0); i = i + 2; continue; }
             }
-            string singleOp = FormulaParser.SingleCharOp(c);
+            string? singleOp = FormulaParser.SingleCharOp(c);
             if (singleOp != null) {
                 this.EmitToken("op", singleOp, 0.0);
                 i = i + 1;
@@ -244,7 +244,7 @@ public class FormulaParser {
     }
 
     // 在 s[from..] 处匹配错误字面量（最长优先，零分配比对）。
-    private static string MatchErrorLiteral(string s, int from) {
+    private static string? MatchErrorLiteral(string s, int from) {
         string[] lits = FormulaParser.ErrorLiterals;
         for (int i = 0; i < lits.Length; i = i + 1) {
             string lit = lits[i];
@@ -257,96 +257,100 @@ public class FormulaParser {
 
     // ---- 文法 ----
 
-    private FToken Peek() {
+    private FToken? Peek() {
         if (this.pos < this.tokens.Count) { return this.tokens[this.pos]; }
         return null;
     }
 
     private bool Eat(string kind, string text) {
-        FToken t = this.Peek();
+        FToken? t = this.Peek();
         if (t == null || t.kind != kind || t.text != text) { return false; }
         this.pos = this.pos + 1;
         return true;
     }
 
-    private FNode ParseExpr() {
+    private FNode? ParseExpr() {
         if (this.depth >= FormulaParser.MaxAstDepth) {
             this.error = "公式嵌套层级过深";
             return null;
         }
         this.depth = this.depth + 1;
-        FNode res = this.ParseCompare();
+        FNode? res = this.ParseCompare();
         this.depth = this.depth - 1;
         return res;
     }
 
-    private FNode ParseCompare() {
-        FNode left = this.ParseConcat();
-        if (left == null) { return null; }
+    private FNode? ParseCompare() {
+        FNode? left0 = this.ParseConcat();
+        if (left0 == null) { return null; }
+        FNode left = left0;
         int chain = 0;
         while (true) {
-            FToken t = this.Peek();
+            FToken? t = this.Peek();
             if (t == null || t.kind != "op") { break; }
             if (t.text != "=" && t.text != "<>" && t.text != "<" && t.text != ">" && t.text != "<=" && t.text != ">=") { break; }
             chain = chain + 1;
             if (chain > FormulaParser.MaxBinaryChain) { this.error = "公式运算链过长"; return null; }
             if (!this.ConsumeNodeBudget()) { return null; }
             this.pos = this.pos + 1;
-            FNode right = this.ParseConcat();
+            FNode? right = this.ParseConcat();
             if (right == null) { return null; }
             left = FNode.Binary(t.text, left, right);
         }
         return left;
     }
 
-    private FNode ParseConcat() {
-        FNode left = this.ParseAdd();
-        if (left == null) { return null; }
+    private FNode? ParseConcat() {
+        FNode? left0 = this.ParseAdd();
+        if (left0 == null) { return null; }
+        FNode left = left0;
         int chain = 0;
         while (true) {
-            FToken t = this.Peek();
+            FToken? t = this.Peek();
             if (t == null || t.kind != "op" || t.text != "&") { break; }
             chain = chain + 1;
             if (chain > FormulaParser.MaxBinaryChain) { this.error = "公式运算链过长"; return null; }
             if (!this.ConsumeNodeBudget()) { return null; }
             this.pos = this.pos + 1;
-            FNode right = this.ParseAdd();
+            FNode? right = this.ParseAdd();
             if (right == null) { return null; }
             left = FNode.Binary("&", left, right);
         }
         return left;
     }
 
-    private FNode ParseAdd() {
-        FNode left = this.ParseMul();
-        if (left == null) { return null; }
+    private FNode? ParseAdd() {
+        FNode? left0 = this.ParseMul();
+        if (left0 == null) { return null; }
+        FNode left = left0;
         int chain = 0;
         while (true) {
-            FToken t = this.Peek();
+            FToken? t = this.Peek();
             if (t == null || t.kind != "op" || (t.text != "+" && t.text != "-")) { break; }
             chain = chain + 1;
             if (chain > FormulaParser.MaxBinaryChain) { this.error = "公式运算链过长"; return null; }
             if (!this.ConsumeNodeBudget()) { return null; }
             this.pos = this.pos + 1;
-            FNode right = this.ParseMul();
+            FNode? right = this.ParseMul();
             if (right == null) { return null; }
             left = FNode.Binary(t.text, left, right);
         }
         return left;
     }
 
-    private FNode ParseMul() {
-        FNode left = this.ParsePower();
-        if (left == null) { return null; }
+    private FNode? ParseMul() {
+        FNode? left0 = this.ParsePower();
+        if (left0 == null) { return null; }
+        FNode left = left0;
         int chain = 0;
         while (true) {
-            FToken t = this.Peek();
+            FToken? t = this.Peek();
             if (t == null || t.kind != "op" || (t.text != "*" && t.text != "/")) { break; }
             chain = chain + 1;
             if (chain > FormulaParser.MaxBinaryChain) { this.error = "公式运算链过长"; return null; }
             if (!this.ConsumeNodeBudget()) { return null; }
             this.pos = this.pos + 1;
-            FNode right = this.ParsePower();
+            FNode? right = this.ParsePower();
             if (right == null) { return null; }
             left = FNode.Binary(t.text, left, right);
         }
@@ -354,26 +358,27 @@ public class FormulaParser {
     }
 
     // ^ 左结合（Excel 实测口径：2^3^2 = 64）。
-    private FNode ParsePower() {
-        FNode left = this.ParseUnary();
-        if (left == null) { return null; }
+    private FNode? ParsePower() {
+        FNode? left0 = this.ParseUnary();
+        if (left0 == null) { return null; }
+        FNode left = left0;
         int chain = 0;
         while (true) {
-            FToken t = this.Peek();
+            FToken? t = this.Peek();
             if (t == null || t.kind != "op" || t.text != "^") { break; }
             chain = chain + 1;
             if (chain > FormulaParser.MaxBinaryChain) { this.error = "公式运算链过长"; return null; }
             if (!this.ConsumeNodeBudget()) { return null; }
             this.pos = this.pos + 1;
-            FNode right = this.ParseUnary();
+            FNode? right = this.ParseUnary();
             if (right == null) { return null; }
             left = FNode.Binary("^", left, right);
         }
         return left;
     }
 
-    private FNode ParseUnary() {
-        FToken t = this.Peek();
+    private FNode? ParseUnary() {
+        FToken? t = this.Peek();
         if (t != null && t.kind == "op" && (t.text == "-" || t.text == "+" || t.text == "@")) {
             if (this.depth >= FormulaParser.MaxAstDepth) {
                 this.error = "公式一元运算嵌套过深";
@@ -382,7 +387,7 @@ public class FormulaParser {
             if (!this.ConsumeNodeBudget()) { return null; }
             this.pos = this.pos + 1;
             this.depth = this.depth + 1;
-            FNode operand = this.ParseUnary();
+            FNode? operand = this.ParseUnary();
             this.depth = this.depth - 1;
             if (operand == null) { return null; }
             if (t.text == "+") { return operand; }
@@ -391,12 +396,13 @@ public class FormulaParser {
         return this.ParsePostfix();
     }
 
-    private FNode ParsePostfix() {
-        FNode prim = this.ParsePrimary();
-        if (prim == null) { return null; }
+    private FNode? ParsePostfix() {
+        FNode? prim0 = this.ParsePrimary();
+        if (prim0 == null) { return null; }
+        FNode prim = prim0;
         int cnt = 0;
         while (true) {
-            FToken t = this.Peek();
+            FToken? t = this.Peek();
             if (t == null || t.kind != "op") { break; }
             if (t.text == "%") {
                 cnt = cnt + 1;
@@ -419,24 +425,25 @@ public class FormulaParser {
                 if (!this.ConsumeNodeBudget()) { return null; }
                 this.pos = this.pos + 1; // 消费 '('
                 List<FNode> callArgs = new List<FNode>();
-                FToken close = this.Peek();
+                FToken? close = this.Peek();
                 if (close != null && close.kind == "op" && close.text == ")") {
                     this.pos = this.pos + 1;
                     prim = FNode.Invoke(prim, callArgs);
                     continue;
                 }
                 while (true) {
-                    FToken nxt = this.Peek();
-                    FNode arg = null;
+                    FToken? nxt = this.Peek();
+                    FNode arg;
                     if (nxt != null && nxt.kind == "op" && (nxt.text == "," || nxt.text == ")")) {
                         if (!this.ConsumeNodeBudget()) { return null; }
                         arg = FNode.Blank();
                     } else {
-                        arg = this.ParseExpr();
-                        if (arg == null) { return null; }
+                        FNode? parsedArg = this.ParseExpr();
+                        if (parsedArg == null) { return null; }
+                        arg = parsedArg;
                     }
                     callArgs.Add(arg);
-                    FToken sep = this.Peek();
+                    FToken? sep = this.Peek();
                     if (sep != null && sep.kind == "op" && sep.text == ",") { this.pos = this.pos + 1; continue; }
                     if (sep != null && sep.kind == "op" && sep.text == ")") { this.pos = this.pos + 1; break; }
                     this.error = "高阶调用参数表缺少右括号";
@@ -450,14 +457,14 @@ public class FormulaParser {
         return prim;
     }
 
-    private FNode ParsePrimary() {
+    private FNode? ParsePrimary() {
         if (!this.ConsumeNodeBudget()) { return null; }
-        FToken t = this.Peek();
+        FToken? t = this.Peek();
         if (t == null) { this.error = "表达式意外结束"; return null; }
         // '带引号表名'! 或 'Sheet 1:Sheet 3'! 或 'Sheet 1':'Sheet 3'! 引用。
         if (t.kind == "qword") {
             this.pos = this.pos + 1;
-            FToken bang = this.Peek();
+            FToken? bang = this.Peek();
             if (bang != null && bang.kind == "op" && bang.text == ":" && this.pos + 2 < this.tokens.Count) {
                 FToken endTok = this.tokens[this.pos + 1];
                 FToken bang2 = this.tokens[this.pos + 2];
@@ -477,14 +484,14 @@ public class FormulaParser {
                 string shB = t.text.Substring(colonIdx + 1);
                 return this.Parse3DRefAfterSheets(shA, shB);
             }
-            FNode refNode = this.ParseRefAfterSheet(t.text);
+            FNode? refNode = this.ParseRefAfterSheet(t.text);
             if (refNode == null) { return null; }
             return refNode;
         }
         // 括号。
         if (t.kind == "op" && t.text == "(") {
             this.pos = this.pos + 1;
-            FNode inner = this.ParseExpr();
+            FNode? inner = this.ParseExpr();
             if (inner == null) { return null; }
             if (!this.Eat("op", ")")) { this.error = "缺少右括号"; return null; }
             return inner;
@@ -504,11 +511,11 @@ public class FormulaParser {
         if (t.kind == "num") {
             int row0 = 0 - 1;
             if (FormulaParser.TryRowNumber(t.num, out row0)) {
-                FToken colonN = null;
+                FToken? colonN = null;
                 if (this.pos + 1 < this.tokens.Count) { colonN = this.tokens[this.pos + 1]; }
                 if (colonN != null && colonN.kind == "op" && colonN.text == ":") {
                     this.pos = this.pos + 1;                   // 消费首端数字，ParseRowPair 从 ':' 看
-                    FNode rp = this.ParseRowPair("", row0);
+                    FNode? rp = this.ParseRowPair("", row0);
                     if (rp != null) { return rp; }
                     this.pos = this.pos - 1;                   // 回退：非全行形，按数字字面量走
                 }
@@ -523,7 +530,7 @@ public class FormulaParser {
         if (t.kind == "err") {
             CellError errVal = XlsxReader.ParseErrorText(t.text);
             this.pos = this.pos + 1;
-            FToken colon = this.Peek();
+            FToken? colon = this.Peek();
             if (colon != null && colon.kind == "op" && colon.text == ":" && this.pos + 1 < this.tokens.Count) {
                 FToken rhs = this.tokens[this.pos + 1];
                 if (rhs != null && (rhs.kind == "word" || rhs.kind == "err" || rhs.kind == "num")) {
@@ -536,11 +543,11 @@ public class FormulaParser {
         if (t.kind == "word") {
             int save = this.pos;
             this.pos = this.pos + 1;               // 消费词
-            FToken mark = this.Peek();             // 词后一个词元
+            FToken? mark = this.Peek();             // 词后一个词元
             // 表前缀：word! 或 3D 跨表 word1:word2! → 表名限定引用。
             if (mark != null && mark.kind == "op" && mark.text == "!") {
                 this.pos = this.pos + 1;
-                FNode refNode = this.ParseRefAfterSheet(t.text);
+                FNode? refNode = this.ParseRefAfterSheet(t.text);
                 if (refNode == null) { return null; }
                 return refNode;
             }
@@ -556,23 +563,24 @@ public class FormulaParser {
             if (mark != null && mark.kind == "op" && mark.text == "(") {
                 this.pos = this.pos + 1;           // 消费 "("
                 List<FNode> args = new List<FNode>();
-                FToken close = this.Peek();
+                FToken? close = this.Peek();
                 if (close != null && close.kind == "op" && close.text == ")") {
                     this.pos = this.pos + 1;
                     return FNode.Call(t.text, args);
                 }
                 while (true) {
-                    FToken nxt = this.Peek();
-                    FNode arg = null;
+                    FToken? nxt = this.Peek();
+                    FNode arg;
                     if (nxt != null && nxt.kind == "op" && (nxt.text == "," || nxt.text == ")")) {
                         if (!this.ConsumeNodeBudget()) { return null; }
                         arg = FNode.Blank();
                     } else {
-                        arg = this.ParseExpr();
-                        if (arg == null) { return null; }
+                        FNode? parsedArg = this.ParseExpr();
+                        if (parsedArg == null) { return null; }
+                        arg = parsedArg;
                     }
                     args.Add(arg);
-                    FToken sep = this.Peek();
+                    FToken? sep = this.Peek();
                     if (sep != null && sep.kind == "op" && sep.text == ",") { this.pos = this.pos + 1; continue; }
                     if (sep != null && sep.kind == "op" && sep.text == ")") { this.pos = this.pos + 1; break; }
                     this.error = "函数 '" + t.text + "' 参数表缺少右括号";
@@ -586,7 +594,7 @@ public class FormulaParser {
             if (upper == "FALSE") { return FNode.Bool(false); }
             // 全列区域 A:B / $A:$B / $A:B（两端纯列词才走；A1:B 的混合形态在
             // ParseRangeTail。W6c 起接受 $ 旗标端点——修 W6a 实证缺陷②）。
-            FToken colonW = this.Peek();
+            FToken? colonW = this.Peek();
             if (colonW != null && colonW.kind == "op" && colonW.text == ":" &&
                 this.pos + 1 < this.tokens.Count && this.tokens[this.pos + 1].kind == "word") {
                 int ca = 0 - 1;
@@ -604,7 +612,7 @@ public class FormulaParser {
             bool rowWAbs = false;
             if (FormulaParser.TryParseRowWord(t.text, out rowW, out rowWAbs) &&
                 colonW != null && colonW.kind == "op" && colonW.text == ":") {
-                FNode rp = this.ParseRowPair("", rowW);
+                FNode? rp = this.ParseRowPair("", rowW);
                 if (rp != null) { return rp; }
             }
             // 单格引用（四形 A1/$A1/A$1/$A$1，可带区域尾巴；$ 旗标入 AST）。
@@ -630,8 +638,8 @@ public class FormulaParser {
     }
 
     // 3D 跨表引用：将 Sheet1:Sheet3!A1 或 Sheet1:Sheet3!A1:B2 统一归一化为带 sheetEndName 的 RangeRef。
-    private FNode Parse3DRefAfterSheets(string startSheet, string endSheet) {
-        FNode refNode = this.ParseRefAfterSheet(startSheet);
+    private FNode? Parse3DRefAfterSheets(string startSheet, string endSheet) {
+        FNode? refNode = this.ParseRefAfterSheet(startSheet);
         if (refNode == null) { return null; }
         if (refNode.kind == FNodeKind.CellRef) {
             FNode r3d = FNode.Range(startSheet, RangeRef.Cell(refNode.row, refNode.col));
@@ -649,23 +657,23 @@ public class FormulaParser {
         return null;
     }
 
-    private FNode ParseArrayLit() {
+    private FNode? ParseArrayLit() {
         this.pos = this.pos + 1; // 消费 '{'
         List<FNode> items = new List<FNode>();
         int rows = 0;
         int cols = 0;
         int curCols = 0;
-        FToken first = this.Peek();
+        FToken? first = this.Peek();
         if (first != null && first.kind == "op" && first.text == "}") {
             this.error = "数组常量不能为空";
             return null;
         }
         while (true) {
-            FNode item = this.ParseExpr();
+            FNode? item = this.ParseExpr();
             if (item == null) { return null; }
             items.Add(item);
             curCols = curCols + 1;
-            FToken sep = this.Peek();
+            FToken? sep = this.Peek();
             if (sep != null && sep.kind == "op" && sep.text == ",") {
                 this.pos = this.pos + 1;
                 continue;
@@ -697,7 +705,7 @@ public class FormulaParser {
         return FNode.ArrayLit(rows, cols, items);
     }
 
-    private FNode ParseStructSpec(string tableName, string rawBracket) {
+    private FNode? ParseStructSpec(string tableName, string rawBracket) {
         if (rawBracket == null || rawBracket.Length < 2) {
             this.error = "结构化引用格式非法";
             return null;
@@ -783,14 +791,15 @@ public class FormulaParser {
         int n = s.Length;
         int i = pos + 1;
         int segStart = i;
-        StringBuilder sb = null;
+        StringBuilder? sb = null;
         string qStr = quote == 39 ? "'" : "\"";
         while (i < n) {
             if (s[i] == quote) {
                 if (i + 1 < n && s[i + 1] == quote) {
-                    if (sb == null) { sb = new StringBuilder(); }
-                    if (i > segStart) { sb.Append(new StringView((nint)s + (nint)segStart, i - segStart)); }
-                    sb.Append(qStr);
+                    StringBuilder cur = sb != null ? sb : new StringBuilder();
+                    sb = cur;
+                    if (i > segStart) { cur.Append(new StringView((nint)s + (nint)segStart, i - segStart)); }
+                    cur.Append(qStr);
                     i = i + 2;
                     segStart = i;
                     continue;
@@ -810,7 +819,7 @@ public class FormulaParser {
         return false;
     }
 
-    private static string SingleCharOp(int c) {
+    private static string? SingleCharOp(int c) {
         if (c == 43) { return "+"; }
         if (c == 45) { return "-"; }
         if (c == 42) { return "*"; }
@@ -856,7 +865,7 @@ public class FormulaParser {
     // 全行对后半（W6c）：tokens[pos] 是 ':'，第一端 r0 已解析未越过后文。
     // 第二端：num（裸行）或 word（[$]ROW）。成功 → 全行区域（pos 越过 ':'+第二端）。
     // 失败不动 pos（调用方回落到数字字面量/名称路径）。
-    private FNode ParseRowPair(string sheetName, int r0) {
+    private FNode? ParseRowPair(string sheetName, int r0) {
         if (this.pos >= this.tokens.Count || this.tokens[this.pos].kind != "op" || this.tokens[this.pos].text != ":") { return null; }
         if (this.pos + 1 >= this.tokens.Count) { return null; }
         FToken w2 = this.tokens[this.pos + 1];
@@ -879,10 +888,10 @@ public class FormulaParser {
     // 修前 ColumnIndex("A1") = -1 把 Sheet1!A1:B2 误判成"全列区域非法"整式失败。
     // W6c：$ 旗标端点（$A:$B、$A$1:B$2）与全行（1:5、$1:$5，数字/词端点四组合）
     // 与同表口径一致——修 W6a 实证缺陷②的跨表面。
-    private FNode ParseRefAfterSheet(string sheetName) {
-        FToken t = this.Peek();
+    private FNode? ParseRefAfterSheet(string sheetName) {
+        FToken? t = this.Peek();
         if (t == null) { this.error = "表名后缺少引用"; return null; }
-        FToken colon = null;
+        FToken? colon = null;
         if (this.pos + 1 < this.tokens.Count) { colon = this.tokens[this.pos + 1]; }
         // 跨表错误引用（如 Sheet1!#REF! 或 Sheet1!#REF!:B2 / Sheet1!#REF!:#REF!），
         // 供删行/删列重写后仍可被 IFERROR/ISERROR 捕获，而不是整式解析失败变成 #NAME?。
@@ -916,7 +925,7 @@ public class FormulaParser {
             if (FormulaParser.TryRowNumber(t.num, out r0n) && colon != null &&
                 colon.kind == "op" && colon.text == ":") {
                 this.pos = this.pos + 1;                       // 消费首端数字，ParseRowPair 从 ':' 看
-                FNode rpn = this.ParseRowPair(sheetName, r0n);
+                FNode? rpn = this.ParseRowPair(sheetName, r0n);
                 if (rpn != null) { return rpn; }
                 this.pos = this.pos - 1;                       // 回退（非全行形 → 报错路径）
             }
@@ -931,7 +940,7 @@ public class FormulaParser {
                 colon.kind == "op" && colon.text == ":") {
                 int save = this.pos;
                 this.pos = this.pos + 1;
-                FNode rpw = this.ParseRowPair(sheetName, r0w);
+                FNode? rpw = this.ParseRowPair(sheetName, r0w);
                 if (rpw != null) { return rpw; }
                 this.pos = save;                               // 回退（$1:B2 等非全行形）
             }
@@ -956,10 +965,10 @@ public class FormulaParser {
 
     // A1 之后可能跟 :B2 → 区域；否则单格。$ 旗标（W6c）：单格旗标入 AST，
     // 区域端点旗标仅语法层接受（AST 不携带，求值/平移语义见 FormulaAst 注释）。
-    private FNode ParseRangeTail(string sheetName, int row, int col, bool rowAbs, bool colAbs, string firstText) {
-        FToken colon = this.Peek();
+    private FNode? ParseRangeTail(string sheetName, int row, int col, bool rowAbs, bool colAbs, string firstText) {
+        FToken? colon = this.Peek();
         if (colon != null && colon.kind == "op" && colon.text == ":") {
-            FToken second = null;
+            FToken? second = null;
             if (this.pos + 1 < this.tokens.Count) { second = this.tokens[this.pos + 1]; }
             if (second != null && second.kind == "err") {
                 this.pos = this.pos + 2;

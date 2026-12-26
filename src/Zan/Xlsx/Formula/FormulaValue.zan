@@ -17,21 +17,21 @@ public class FormulaValue {
     public CellError err;
     // 区域引用（kind=Range 时有效；rangeSheetIds 非空时为 3D 跨表区域）。
     public int rangeSheetId;
-    public List<int> rangeSheetIds;
+    public List<int>? rangeSheetIds;
     public RangeRef range;
     // 二维动态数组（kind=Array 时有效，行主序 arrRows * arrCols）。
     public int arrRows;
     public int arrCols;
-    public List<FormulaValue> arrItems;
+    public List<FormulaValue>? arrItems;
     // Wave 50：一等 LAMBDA 闭包值（kind=Lambda 时有效）。
-    public List<string> lambdaParams;
-    public FNode lambdaBody;
-    public Dictionary<string, FormulaValue> lambdaClosure;
+    public List<string>? lambdaParams;
+    public FNode? lambdaBody;
+    public Dictionary<string, FormulaValue>? lambdaClosure;
 
     private FormulaValue(FValKind kind) {
         this.kind = kind;
         this.number = 0.0;
-        this.text = null;
+        this.text = "";
         this.flag = false;
         this.err = CellError.None;
         this.rangeSheetId = 0 - 1;
@@ -97,7 +97,7 @@ public class FormulaValue {
     }
 
     // 二维动态数组（rows x cols，行主序）。
-    public static FormulaValue Arr(int rows, int cols, List<FormulaValue> items) {
+    public static FormulaValue Arr(int rows, int cols, List<FormulaValue>? items) {
         FormulaValue v = new FormulaValue(FValKind.Array);
         v.arrRows = rows < 0 ? 0 : rows;
         v.arrCols = cols < 0 ? 0 : cols;
@@ -106,7 +106,7 @@ public class FormulaValue {
     }
 
     // Wave 50：一等 LAMBDA 闭包值。
-    public static FormulaValue Lam(List<string> paramNames, FNode body, Dictionary<string, FormulaValue> closure) {
+    public static FormulaValue Lam(List<string>? paramNames, FNode? body, Dictionary<string, FormulaValue>? closure) {
         FormulaValue v = new FormulaValue(FValKind.Lambda);
         v.lambdaParams = paramNames != null ? paramNames : new List<string>();
         v.lambdaBody = body;
@@ -120,11 +120,12 @@ public class FormulaValue {
     }
 
     public FormulaValue GetArrayCell(int r, int c) {
-        if (this.kind != FValKind.Array || this.arrItems == null) { return FormulaValue.Blank(); }
+        List<FormulaValue>? items = this.arrItems;
+        if (this.kind != FValKind.Array || items == null) { return FormulaValue.Blank(); }
         if (r < 0 || r >= this.arrRows || c < 0 || c >= this.arrCols) { return FormulaValue.Blank(); }
         int idx = r * this.arrCols + c;
-        if (idx < 0 || idx >= this.arrItems.Count) { return FormulaValue.Blank(); }
-        FormulaValue item = this.arrItems[idx];
+        if (idx < 0 || idx >= items.Count) { return FormulaValue.Blank(); }
+        FormulaValue item = items[idx];
         return item != null ? item : FormulaValue.Blank();
     }
 }

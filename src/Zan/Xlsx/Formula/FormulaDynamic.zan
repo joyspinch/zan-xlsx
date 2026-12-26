@@ -53,7 +53,7 @@ internal static class FormulaDynamic {
         return v;
     }
 
-    private static bool TryNumArg(List<FormulaValue> a, int i, FormulaEval.Ctx ctx, double defVal, out double val, out FormulaValue err) {
+    private static bool TryNumArg(List<FormulaValue> a, int i, FormulaEval.Ctx ctx, double defVal, out double val, out FormulaValue? err) {
         val = defVal;
         err = null;
         if (i >= a.Count || a[i] == null || a[i].kind == FValKind.Blank) { return true; }
@@ -66,7 +66,7 @@ internal static class FormulaDynamic {
         return true;
     }
 
-    private static bool TryIntArg(List<FormulaValue> a, int i, FormulaEval.Ctx ctx, int defVal, out int val, out FormulaValue err) {
+    private static bool TryIntArg(List<FormulaValue> a, int i, FormulaEval.Ctx ctx, int defVal, out int val, out FormulaValue? err) {
         double dv = 0.0;
         if (!FormulaDynamic.TryNumArg(a, i, ctx, (double)defVal, out dv, out err)) {
             val = defVal;
@@ -81,7 +81,7 @@ internal static class FormulaDynamic {
         return true;
     }
 
-    private static bool TryBoolArg(List<FormulaValue> a, int i, FormulaEval.Ctx ctx, bool defVal, out bool val, out FormulaValue err) {
+    private static bool TryBoolArg(List<FormulaValue> a, int i, FormulaEval.Ctx ctx, bool defVal, out bool val, out FormulaValue? err) {
         val = defVal;
         err = null;
         if (i >= a.Count || a[i] == null || a[i].kind == FValKind.Blank) { return true; }
@@ -94,6 +94,10 @@ internal static class FormulaDynamic {
         return true;
     }
 
+    private static FormulaValue ErrOr(FormulaValue? err) {
+        return err != null ? err : FormulaValue.Er(CellError.Value, "参数无效");
+    }
+
     // ---- SEQUENCE(rows, [columns], [start], [step]) ----
 
     private static FormulaValue FnSequence(List<FormulaValue> a, FormulaEval.Ctx ctx) {
@@ -102,11 +106,11 @@ internal static class FormulaDynamic {
         int cols = 1;
         double start = 1.0;
         double step = 1.0;
-        FormulaValue err = null;
-        if (!FormulaDynamic.TryIntArg(a, 0, ctx, 1, out rows, out err)) { return err; }
-        if (!FormulaDynamic.TryIntArg(a, 1, ctx, 1, out cols, out err)) { return err; }
-        if (!FormulaDynamic.TryNumArg(a, 2, ctx, 1.0, out start, out err)) { return err; }
-        if (!FormulaDynamic.TryNumArg(a, 3, ctx, 1.0, out step, out err)) { return err; }
+        FormulaValue? err = null;
+        if (!FormulaDynamic.TryIntArg(a, 0, ctx, 1, out rows, out err)) { return FormulaDynamic.ErrOr(err); }
+        if (!FormulaDynamic.TryIntArg(a, 1, ctx, 1, out cols, out err)) { return FormulaDynamic.ErrOr(err); }
+        if (!FormulaDynamic.TryNumArg(a, 2, ctx, 1.0, out start, out err)) { return FormulaDynamic.ErrOr(err); }
+        if (!FormulaDynamic.TryNumArg(a, 3, ctx, 1.0, out step, out err)) { return FormulaDynamic.ErrOr(err); }
         if (rows < 1 || cols < 1) { return FormulaValue.Er(CellError.Value, "SEQUENCE 行列数须 >= 1"); }
         if ((long)rows * (long)cols > 200000) { return FormulaValue.Er(CellError.Num, "SEQUENCE 数组规模超限"); }
         List<FormulaValue> items = new List<FormulaValue>();
@@ -128,12 +132,12 @@ internal static class FormulaDynamic {
         double minV = 0.0;
         double maxV = 1.0;
         bool whole = false;
-        FormulaValue err = null;
-        if (!FormulaDynamic.TryIntArg(a, 0, ctx, 1, out rows, out err)) { return err; }
-        if (!FormulaDynamic.TryIntArg(a, 1, ctx, 1, out cols, out err)) { return err; }
-        if (!FormulaDynamic.TryNumArg(a, 2, ctx, 0.0, out minV, out err)) { return err; }
-        if (!FormulaDynamic.TryNumArg(a, 3, ctx, 1.0, out maxV, out err)) { return err; }
-        if (!FormulaDynamic.TryBoolArg(a, 4, ctx, false, out whole, out err)) { return err; }
+        FormulaValue? err = null;
+        if (!FormulaDynamic.TryIntArg(a, 0, ctx, 1, out rows, out err)) { return FormulaDynamic.ErrOr(err); }
+        if (!FormulaDynamic.TryIntArg(a, 1, ctx, 1, out cols, out err)) { return FormulaDynamic.ErrOr(err); }
+        if (!FormulaDynamic.TryNumArg(a, 2, ctx, 0.0, out minV, out err)) { return FormulaDynamic.ErrOr(err); }
+        if (!FormulaDynamic.TryNumArg(a, 3, ctx, 1.0, out maxV, out err)) { return FormulaDynamic.ErrOr(err); }
+        if (!FormulaDynamic.TryBoolArg(a, 4, ctx, false, out whole, out err)) { return FormulaDynamic.ErrOr(err); }
         if (rows < 1 || cols < 1) { return FormulaValue.Er(CellError.Value, "RANDARRAY 行列数须 >= 1"); }
         if (minV > maxV) { return FormulaValue.Er(CellError.Value, "RANDARRAY min > max"); }
         if (whole && (minV != Math.Floor(minV) || maxV != Math.Floor(maxV))) {
@@ -162,9 +166,9 @@ internal static class FormulaDynamic {
         if (a.Count != 1) { return FormulaValue.Er(CellError.Value, "TRANSPOSE 需要 1 参数"); }
         int rows = 0;
         int cols = 0;
-        List<FormulaValue> items = null;
-        FormulaValue err = null;
-        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return err; }
+        List<FormulaValue> items;
+        FormulaValue? err = null;
+        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return FormulaDynamic.ErrOr(err); }
         List<FormulaValue> outItems = new List<FormulaValue>();
         for (int c = 0; c < cols; c = c + 1) {
             for (int r = 0; r < rows; r = r + 1) {
@@ -189,13 +193,13 @@ internal static class FormulaDynamic {
         if (a.Count < 1 || a.Count > 3) { return FormulaValue.Er(CellError.Value, "UNIQUE 需要 1..3 参数"); }
         int rows = 0;
         int cols = 0;
-        List<FormulaValue> items = null;
-        FormulaValue err = null;
-        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return err; }
+        List<FormulaValue> items;
+        FormulaValue? err = null;
+        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return FormulaDynamic.ErrOr(err); }
         bool byCol = false;
         bool exactlyOnce = false;
-        if (!FormulaDynamic.TryBoolArg(a, 1, ctx, false, out byCol, out err)) { return err; }
-        if (!FormulaDynamic.TryBoolArg(a, 2, ctx, false, out exactlyOnce, out err)) { return err; }
+        if (!FormulaDynamic.TryBoolArg(a, 1, ctx, false, out byCol, out err)) { return FormulaDynamic.ErrOr(err); }
+        if (!FormulaDynamic.TryBoolArg(a, 2, ctx, false, out exactlyOnce, out err)) { return FormulaDynamic.ErrOr(err); }
 
         int outer = byCol ? cols : rows;
         int inner = byCol ? rows : cols;
@@ -322,15 +326,15 @@ internal static class FormulaDynamic {
         if (a.Count < 1 || a.Count > 4) { return FormulaValue.Er(CellError.Value, "SORT 需要 1..4 参数"); }
         int rows = 0;
         int cols = 0;
-        List<FormulaValue> items = null;
-        FormulaValue err = null;
-        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return err; }
+        List<FormulaValue> items;
+        FormulaValue? err = null;
+        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return FormulaDynamic.ErrOr(err); }
         int sortIndex = 1;
         int sortOrder = 1;
         bool byCol = false;
-        if (!FormulaDynamic.TryIntArg(a, 1, ctx, 1, out sortIndex, out err)) { return err; }
-        if (!FormulaDynamic.TryIntArg(a, 2, ctx, 1, out sortOrder, out err)) { return err; }
-        if (!FormulaDynamic.TryBoolArg(a, 3, ctx, false, out byCol, out err)) { return err; }
+        if (!FormulaDynamic.TryIntArg(a, 1, ctx, 1, out sortIndex, out err)) { return FormulaDynamic.ErrOr(err); }
+        if (!FormulaDynamic.TryIntArg(a, 2, ctx, 1, out sortOrder, out err)) { return FormulaDynamic.ErrOr(err); }
+        if (!FormulaDynamic.TryBoolArg(a, 3, ctx, false, out byCol, out err)) { return FormulaDynamic.ErrOr(err); }
         if (sortOrder != 1 && sortOrder != (0 - 1)) { return FormulaValue.Er(CellError.Value, "SORT sort_order 须为 1 或 -1"); }
         int outer = byCol ? cols : rows;
         int inner = byCol ? rows : cols;
@@ -374,12 +378,12 @@ internal static class FormulaDynamic {
         if (a.Count < 2) { return FormulaValue.Er(CellError.Value, "SORTBY 至少需要 2 参数"); }
         int rows = 0;
         int cols = 0;
-        List<FormulaValue> items = null;
-        FormulaValue err = null;
-        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return err; }
+        List<FormulaValue> items;
+        FormulaValue? err = null;
+        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return FormulaDynamic.ErrOr(err); }
 
-        int br1 = 0; int bc1 = 0; List<FormulaValue> bi1 = null;
-        if (!FormulaEval.ToMatrix(a[1], ctx, out br1, out bc1, out bi1, out err)) { return err; }
+        int br1 = 0; int bc1 = 0; List<FormulaValue> bi1;
+        if (!FormulaEval.ToMatrix(a[1], ctx, out br1, out bc1, out bi1, out err)) { return FormulaDynamic.ErrOr(err); }
         bool byCol = false;
         if (bc1 == 1 && br1 == rows) { byCol = false; }
         else if (br1 == 1 && bc1 == cols) { byCol = true; }
@@ -390,8 +394,8 @@ internal static class FormulaDynamic {
         List<int> orders = new List<int>();
         int p = 1;
         while (p < a.Count) {
-            int kr = 0; int kc = 0; List<FormulaValue> ki = null;
-            if (!FormulaEval.ToMatrix(a[p], ctx, out kr, out kc, out ki, out err)) { return err; }
+            int kr = 0; int kc = 0; List<FormulaValue> ki;
+            if (!FormulaEval.ToMatrix(a[p], ctx, out kr, out kc, out ki, out err)) { return FormulaDynamic.ErrOr(err); }
             if (byCol) {
                 if (kr != 1 || kc != expectedLen) { return FormulaValue.Er(CellError.Value, "SORTBY 排序依据列数不匹配"); }
             } else {
@@ -399,7 +403,7 @@ internal static class FormulaDynamic {
             }
             int ord = 1;
             if (p + 1 < a.Count) {
-                if (!FormulaDynamic.TryIntArg(a, p + 1, ctx, 1, out ord, out err)) { return err; }
+                if (!FormulaDynamic.TryIntArg(a, p + 1, ctx, 1, out ord, out err)) { return FormulaDynamic.ErrOr(err); }
                 if (ord != 1 && ord != (0 - 1)) { return FormulaValue.Er(CellError.Value, "SORTBY sort_order 须为 1 或 -1"); }
             }
             keyCols.Add(ki);
@@ -436,12 +440,12 @@ internal static class FormulaDynamic {
         if (a.Count < 2 || a.Count > 3) { return FormulaValue.Er(CellError.Value, "FILTER 需要 2..3 参数"); }
         int rows = 0;
         int cols = 0;
-        List<FormulaValue> items = null;
-        FormulaValue err = null;
-        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return err; }
+        List<FormulaValue> items;
+        FormulaValue? err = null;
+        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return FormulaDynamic.ErrOr(err); }
 
-        int ir = 0; int ic = 0; List<FormulaValue> inc = null;
-        if (!FormulaEval.ToMatrix(a[1], ctx, out ir, out ic, out inc, out err)) { return err; }
+        int ir = 0; int ic = 0; List<FormulaValue> inc;
+        if (!FormulaEval.ToMatrix(a[1], ctx, out ir, out ic, out inc, out err)) { return FormulaDynamic.ErrOr(err); }
 
         bool byCol = false;
         if (ic == 1 && ir == rows) { byCol = false; }
@@ -460,8 +464,8 @@ internal static class FormulaDynamic {
         if (kept.Count == 0) {
             if (a.Count >= 3 && a[2] != null) {
                 if (a[2].kind == FValKind.Range) {
-                    int er = 0; int ec = 0; List<FormulaValue> ei = null; FormulaValue ee = null;
-                    if (!FormulaEval.ToMatrix(a[2], ctx, out er, out ec, out ei, out ee)) { return ee; }
+                    int er = 0; int ec = 0; List<FormulaValue> ei; FormulaValue? ee = null;
+                    if (!FormulaEval.ToMatrix(a[2], ctx, out er, out ec, out ei, out ee)) { return FormulaDynamic.ErrOr(ee); }
                     if (er == 1 && ec == 1) { return ei[0]; }
                     return FormulaValue.Arr(er, ec, ei);
                 }
@@ -490,9 +494,9 @@ internal static class FormulaDynamic {
 
     // ---- TEXTSPLIT(text, col_delimiter, [row_delimiter], [ignore_empty], [match_mode], [pad_with]) ----
 
-    private static FormulaValue CollectDelimiters(FormulaValue v, FormulaEval.Ctx ctx, List<string> outDelims) {
+    private static FormulaValue? CollectDelimiters(FormulaValue v, FormulaEval.Ctx ctx, List<string> outDelims) {
         if (v == null || v.kind == FValKind.Blank) { return null; }
-        int rows = 0; int cols = 0; List<FormulaValue> items = null; FormulaValue err = null;
+        int rows = 0; int cols = 0; List<FormulaValue> items; FormulaValue? err = null;
         if (!FormulaEval.ToMatrix(v, ctx, out rows, out cols, out items, out err)) { return err; }
         for (int i = 0; i < items.Count; i = i + 1) {
             FormulaValue iv = items[i];
@@ -567,12 +571,12 @@ internal static class FormulaDynamic {
         string src = tv.text != null ? tv.text : "";
 
         List<string> colDelims = new List<string>();
-        FormulaValue cerr = FormulaDynamic.CollectDelimiters(a[1], ctx, colDelims);
+        FormulaValue? cerr = FormulaDynamic.CollectDelimiters(a[1], ctx, colDelims);
         if (cerr != null) { return cerr; }
 
         List<string> rowDelims = new List<string>();
         if (a.Count >= 3 && a[2] != null && a[2].kind != FValKind.Blank) {
-            FormulaValue rerr = FormulaDynamic.CollectDelimiters(a[2], ctx, rowDelims);
+            FormulaValue? rerr = FormulaDynamic.CollectDelimiters(a[2], ctx, rowDelims);
             if (rerr != null) { return rerr; }
         }
         if (colDelims.Count == 0 && rowDelims.Count == 0) {
@@ -581,9 +585,9 @@ internal static class FormulaDynamic {
 
         bool ignoreEmpty = false;
         int matchMode = 0;
-        FormulaValue err = null;
-        if (!FormulaDynamic.TryBoolArg(a, 3, ctx, false, out ignoreEmpty, out err)) { return err; }
-        if (!FormulaDynamic.TryIntArg(a, 4, ctx, 0, out matchMode, out err)) { return err; }
+        FormulaValue? err = null;
+        if (!FormulaDynamic.TryBoolArg(a, 3, ctx, false, out ignoreEmpty, out err)) { return FormulaDynamic.ErrOr(err); }
+        if (!FormulaDynamic.TryIntArg(a, 4, ctx, 0, out matchMode, out err)) { return FormulaDynamic.ErrOr(err); }
         if (matchMode != 0 && matchMode != 1) { return FormulaValue.Er(CellError.Value, "TEXTSPLIT match_mode 须为 0 或 1"); }
 
         FormulaValue padVal = FormulaValue.Er(CellError.NA, "");
@@ -638,8 +642,8 @@ internal static class FormulaDynamic {
         int maxR = 0;
         int totalC = 0;
         for (int i = 0; i < a.Count; i = i + 1) {
-            int r = 0; int c = 0; List<FormulaValue> items = null; FormulaValue err = null;
-            if (!FormulaEval.ToMatrix(a[i], ctx, out r, out c, out items, out err)) { return err; }
+            int r = 0; int c = 0; List<FormulaValue> items; FormulaValue? err = null;
+            if (!FormulaEval.ToMatrix(a[i], ctx, out r, out c, out items, out err)) { return FormulaDynamic.ErrOr(err); }
             rCounts.Add(r);
             cCounts.Add(c);
             mats.Add(items);
@@ -671,8 +675,8 @@ internal static class FormulaDynamic {
         int totalR = 0;
         int maxC = 0;
         for (int i = 0; i < a.Count; i = i + 1) {
-            int r = 0; int c = 0; List<FormulaValue> items = null; FormulaValue err = null;
-            if (!FormulaEval.ToMatrix(a[i], ctx, out r, out c, out items, out err)) { return err; }
+            int r = 0; int c = 0; List<FormulaValue> items; FormulaValue? err = null;
+            if (!FormulaEval.ToMatrix(a[i], ctx, out r, out c, out items, out err)) { return FormulaDynamic.ErrOr(err); }
             rCounts.Add(r);
             cCounts.Add(c);
             mats.Add(items);
@@ -706,12 +710,12 @@ internal static class FormulaDynamic {
 
     private static FormulaValue ToLinear(List<FormulaValue> a, FormulaEval.Ctx ctx, bool asCol) {
         if (a.Count < 1 || a.Count > 3) { return FormulaValue.Er(CellError.Value, "TOCOL/TOROW 需要 1..3 参数"); }
-        int rows = 0; int cols = 0; List<FormulaValue> items = null; FormulaValue err = null;
-        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return err; }
+        int rows = 0; int cols = 0; List<FormulaValue> items; FormulaValue? err = null;
+        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return FormulaDynamic.ErrOr(err); }
         int ignore = 0;
         bool scanByCol = false;
-        if (!FormulaDynamic.TryIntArg(a, 1, ctx, 0, out ignore, out err)) { return err; }
-        if (!FormulaDynamic.TryBoolArg(a, 2, ctx, false, out scanByCol, out err)) { return err; }
+        if (!FormulaDynamic.TryIntArg(a, 1, ctx, 0, out ignore, out err)) { return FormulaDynamic.ErrOr(err); }
+        if (!FormulaDynamic.TryBoolArg(a, 2, ctx, false, out scanByCol, out err)) { return FormulaDynamic.ErrOr(err); }
         if (ignore < 0 || ignore > 3) { return FormulaValue.Er(CellError.Value, "ignore 须为 0..3"); }
         bool skipBlank = (ignore & 1) != 0;
         bool skipErr = (ignore & 2) != 0;
@@ -750,14 +754,14 @@ internal static class FormulaDynamic {
         string refText = tv.text != null ? tv.text.Trim() : "";
         if (refText.Length == 0) { return FormulaValue.Er(CellError.Ref, "INDIRECT 引用串为空"); }
         bool a1Mode = true;
-        FormulaValue err = null;
-        if (!FormulaDynamic.TryBoolArg(a, 1, ctx, true, out a1Mode, out err)) { return err; }
+        FormulaValue? err = null;
+        if (!FormulaDynamic.TryBoolArg(a, 1, ctx, true, out a1Mode, out err)) { return FormulaDynamic.ErrOr(err); }
 
         if (!a1Mode) {
             return FormulaDynamic.EvalR1C1Indirect(refText, ctx);
         }
         FormulaParser parser = new FormulaParser();
-        FNode ast = parser.Parse(refText);
+        FNode? ast = parser.Parse(refText);
         if (ast == null) {
             return FormulaValue.Er(CellError.Ref, "INDIRECT 无效引用: " + refText);
         }
@@ -783,7 +787,7 @@ internal static class FormulaDynamic {
             if (shPart.Length >= 2 && shPart[0] == 39 && shPart[shPart.Length - 1] == 39) {
                 shPart = shPart.Substring(1, shPart.Length - 2).Replace("''", "'");
             }
-            Sheet s = ctx.doc != null ? ctx.doc.GetSheetByName(shPart) : null;
+            Sheet? s = ctx.doc != null ? ctx.doc.GetSheetByName(shPart) : null;
             if (s == null) { return FormulaValue.Er(CellError.Ref, "表名不存在"); }
             sid = s.id;
             body = refText.Substring(bang + 1).Trim();
@@ -848,16 +852,16 @@ internal static class FormulaDynamic {
         if (a[0].kind != FValKind.Range) { return FormulaValue.Er(CellError.Value, "OFFSET 第 1 参须是单元格或区域引用"); }
         RangeRef baseRng = a[0].range.Normalized();
         int dRow = 0; int dCol = 0;
-        FormulaValue err = null;
-        if (!FormulaDynamic.TryIntArg(a, 1, ctx, 0, out dRow, out err)) { return err; }
-        if (!FormulaDynamic.TryIntArg(a, 2, ctx, 0, out dCol, out err)) { return err; }
+        FormulaValue? err = null;
+        if (!FormulaDynamic.TryIntArg(a, 1, ctx, 0, out dRow, out err)) { return FormulaDynamic.ErrOr(err); }
+        if (!FormulaDynamic.TryIntArg(a, 2, ctx, 0, out dCol, out err)) { return FormulaDynamic.ErrOr(err); }
         int h = baseRng.RowCount();
         int w = baseRng.ColCount();
         if (a.Count >= 4 && a[3] != null && a[3].kind != FValKind.Blank) {
-            if (!FormulaDynamic.TryIntArg(a, 3, ctx, h, out h, out err)) { return err; }
+            if (!FormulaDynamic.TryIntArg(a, 3, ctx, h, out h, out err)) { return FormulaDynamic.ErrOr(err); }
         }
         if (a.Count >= 5 && a[4] != null && a[4].kind != FValKind.Blank) {
-            if (!FormulaDynamic.TryIntArg(a, 4, ctx, w, out w, out err)) { return err; }
+            if (!FormulaDynamic.TryIntArg(a, 4, ctx, w, out w, out err)) { return FormulaDynamic.ErrOr(err); }
         }
         if (h <= 0 || w <= 0) { return FormulaValue.Er(CellError.Value, "OFFSET 高度或宽度须 > 0"); }
         long r0L = (long)baseRng.minRow + (long)dRow;
@@ -885,8 +889,8 @@ internal static class FormulaDynamic {
         int maxR = 1;
         int maxC = 1;
         for (int k = 0; k < arrCnt; k = k + 1) {
-            int r = 0; int c = 0; List<FormulaValue> items = null; FormulaValue err = null;
-            if (!FormulaEval.ToMatrix(a[k], ctx, out r, out c, out items, out err)) { return err; }
+            int r = 0; int c = 0; List<FormulaValue> items; FormulaValue? err = null;
+            if (!FormulaEval.ToMatrix(a[k], ctx, out r, out c, out items, out err)) { return FormulaDynamic.ErrOr(err); }
             rowsList.Add(r);
             colsList.Add(c);
             mats.Add(items);
@@ -930,8 +934,8 @@ internal static class FormulaDynamic {
         if (lam == null || lam.kind != FValKind.Lambda) {
             return FormulaValue.Er(CellError.Value, "REDUCE 第 3 参须为 LAMBDA");
         }
-        int rows = 0; int cols = 0; List<FormulaValue> items = null; FormulaValue err = null;
-        if (!FormulaEval.ToMatrix(a[1], ctx, out rows, out cols, out items, out err)) { return err; }
+        int rows = 0; int cols = 0; List<FormulaValue> items; FormulaValue? err = null;
+        if (!FormulaEval.ToMatrix(a[1], ctx, out rows, out cols, out items, out err)) { return FormulaDynamic.ErrOr(err); }
         FormulaValue acc = (a[0] == null || a[0].kind == FValKind.Blank) ? FormulaValue.Blank() : a[0];
         for (int i = 0; i < items.Count; i = i + 1) {
             List<FormulaValue> callArgs = new List<FormulaValue>();
@@ -951,8 +955,8 @@ internal static class FormulaDynamic {
         if (lam == null || lam.kind != FValKind.Lambda) {
             return FormulaValue.Er(CellError.Value, "SCAN 第 3 参须为 LAMBDA");
         }
-        int rows = 0; int cols = 0; List<FormulaValue> items = null; FormulaValue err = null;
-        if (!FormulaEval.ToMatrix(a[1], ctx, out rows, out cols, out items, out err)) { return err; }
+        int rows = 0; int cols = 0; List<FormulaValue> items; FormulaValue? err = null;
+        if (!FormulaEval.ToMatrix(a[1], ctx, out rows, out cols, out items, out err)) { return FormulaDynamic.ErrOr(err); }
         FormulaValue acc = (a[0] == null || a[0].kind == FValKind.Blank) ? FormulaValue.Blank() : a[0];
         List<FormulaValue> outItems = new List<FormulaValue>();
         for (int i = 0; i < items.Count; i = i + 1) {
@@ -976,8 +980,8 @@ internal static class FormulaDynamic {
         if (lam == null || lam.kind != FValKind.Lambda) {
             return FormulaValue.Er(CellError.Value, "BYROW 第 2 参须为 LAMBDA");
         }
-        int rows = 0; int cols = 0; List<FormulaValue> items = null; FormulaValue err = null;
-        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return err; }
+        int rows = 0; int cols = 0; List<FormulaValue> items; FormulaValue? err = null;
+        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return FormulaDynamic.ErrOr(err); }
         List<FormulaValue> outItems = new List<FormulaValue>();
         for (int r = 0; r < rows; r = r + 1) {
             List<FormulaValue> rowVec = new List<FormulaValue>();
@@ -1006,8 +1010,8 @@ internal static class FormulaDynamic {
         if (lam == null || lam.kind != FValKind.Lambda) {
             return FormulaValue.Er(CellError.Value, "BYCOL 第 2 参须为 LAMBDA");
         }
-        int rows = 0; int cols = 0; List<FormulaValue> items = null; FormulaValue err = null;
-        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return err; }
+        int rows = 0; int cols = 0; List<FormulaValue> items; FormulaValue? err = null;
+        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return FormulaDynamic.ErrOr(err); }
         List<FormulaValue> outItems = new List<FormulaValue>();
         for (int c = 0; c < cols; c = c + 1) {
             List<FormulaValue> colVec = new List<FormulaValue>();
@@ -1032,9 +1036,9 @@ internal static class FormulaDynamic {
 
     private static FormulaValue FnMakeArray(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count != 3) { return FormulaValue.Er(CellError.Value, "MAKEARRAY 需要 3 个参数"); }
-        int rows = 0; int cols = 0; FormulaValue err = null;
-        if (!FormulaDynamic.TryIntArg(a, 0, ctx, 0, out rows, out err)) { return err; }
-        if (!FormulaDynamic.TryIntArg(a, 1, ctx, 0, out cols, out err)) { return err; }
+        int rows = 0; int cols = 0; FormulaValue? err = null;
+        if (!FormulaDynamic.TryIntArg(a, 0, ctx, 0, out rows, out err)) { return FormulaDynamic.ErrOr(err); }
+        if (!FormulaDynamic.TryIntArg(a, 1, ctx, 0, out cols, out err)) { return FormulaDynamic.ErrOr(err); }
         if (rows < 1 || cols < 1) { return FormulaValue.Er(CellError.Value, "MAKEARRAY 行列须 >= 1"); }
         if ((long)rows * (long)cols > 200000L) { return FormulaValue.Er(CellError.Num, "MAKEARRAY 规模超限"); }
         FormulaValue lam = a[2];
@@ -1061,15 +1065,15 @@ internal static class FormulaDynamic {
 
     private static FormulaValue FnTake(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 2 || a.Count > 3) { return FormulaValue.Er(CellError.Value, "TAKE 需要 2..3 参数"); }
-        int rows = 0; int cols = 0; List<FormulaValue> items = null; FormulaValue err = null;
-        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return err; }
+        int rows = 0; int cols = 0; List<FormulaValue> items; FormulaValue? err = null;
+        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return FormulaDynamic.ErrOr(err); }
         bool hasR = a.Count >= 2 && a[1] != null && a[1].kind != FValKind.Blank;
         bool hasC = a.Count >= 3 && a[2] != null && a[2].kind != FValKind.Blank;
         if (!hasR && !hasC) { return FormulaValue.Er(CellError.Value, "TAKE 至少指定 rows 或 columns"); }
         int reqR = rows;
         int reqC = cols;
-        if (hasR && !FormulaDynamic.TryIntArg(a, 1, ctx, rows, out reqR, out err)) { return err; }
-        if (hasC && !FormulaDynamic.TryIntArg(a, 2, ctx, cols, out reqC, out err)) { return err; }
+        if (hasR && !FormulaDynamic.TryIntArg(a, 1, ctx, rows, out reqR, out err)) { return FormulaDynamic.ErrOr(err); }
+        if (hasC && !FormulaDynamic.TryIntArg(a, 2, ctx, cols, out reqC, out err)) { return FormulaDynamic.ErrOr(err); }
         if (reqR == 0 || reqC == 0) { return FormulaValue.Er(CellError.Calc, "TAKE 切片为空"); }
         int r0 = 0; int rLen = rows;
         if (hasR) {
@@ -1094,12 +1098,12 @@ internal static class FormulaDynamic {
 
     private static FormulaValue FnDrop(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 2 || a.Count > 3) { return FormulaValue.Er(CellError.Value, "DROP 需要 2..3 参数"); }
-        int rows = 0; int cols = 0; List<FormulaValue> items = null; FormulaValue err = null;
-        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return err; }
+        int rows = 0; int cols = 0; List<FormulaValue> items; FormulaValue? err = null;
+        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return FormulaDynamic.ErrOr(err); }
         int dR = 0;
         int dC = 0;
-        if (!FormulaDynamic.TryIntArg(a, 1, ctx, 0, out dR, out err)) { return err; }
-        if (a.Count >= 3 && !FormulaDynamic.TryIntArg(a, 2, ctx, 0, out dC, out err)) { return err; }
+        if (!FormulaDynamic.TryIntArg(a, 1, ctx, 0, out dR, out err)) { return FormulaDynamic.ErrOr(err); }
+        if (a.Count >= 3 && !FormulaDynamic.TryIntArg(a, 2, ctx, 0, out dC, out err)) { return FormulaDynamic.ErrOr(err); }
         int r0 = dR > 0 ? dR : 0;
         int rEnd = dR < 0 ? (rows + dR) : rows;
         int c0 = dC > 0 ? dC : 0;
@@ -1120,12 +1124,12 @@ internal static class FormulaDynamic {
 
     private static FormulaValue FnChooseCols(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 2) { return FormulaValue.Er(CellError.Value, "CHOOSECOLS 至少需要 2 参数"); }
-        int rows = 0; int cols = 0; List<FormulaValue> items = null; FormulaValue err = null;
-        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return err; }
+        int rows = 0; int cols = 0; List<FormulaValue> items; FormulaValue? err = null;
+        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return FormulaDynamic.ErrOr(err); }
         List<int> sel = new List<int>();
         for (int i = 1; i < a.Count; i = i + 1) {
             int idx = 0;
-            if (!FormulaDynamic.TryIntArg(a, i, ctx, 0, out idx, out err)) { return err; }
+            if (!FormulaDynamic.TryIntArg(a, i, ctx, 0, out idx, out err)) { return FormulaDynamic.ErrOr(err); }
             if (idx == 0) { return FormulaValue.Er(CellError.Value, "CHOOSECOLS 列索引不能为 0"); }
             int c = idx > 0 ? (idx - 1) : (cols + idx);
             if (c < 0 || c >= cols) { return FormulaValue.Er(CellError.Value, "CHOOSECOLS 列索引越界"); }
@@ -1144,12 +1148,12 @@ internal static class FormulaDynamic {
 
     private static FormulaValue FnChooseRows(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 2) { return FormulaValue.Er(CellError.Value, "CHOOSEROWS 至少需要 2 参数"); }
-        int rows = 0; int cols = 0; List<FormulaValue> items = null; FormulaValue err = null;
-        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return err; }
+        int rows = 0; int cols = 0; List<FormulaValue> items; FormulaValue? err = null;
+        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return FormulaDynamic.ErrOr(err); }
         List<int> sel = new List<int>();
         for (int i = 1; i < a.Count; i = i + 1) {
             int idx = 0;
-            if (!FormulaDynamic.TryIntArg(a, i, ctx, 0, out idx, out err)) { return err; }
+            if (!FormulaDynamic.TryIntArg(a, i, ctx, 0, out idx, out err)) { return FormulaDynamic.ErrOr(err); }
             if (idx == 0) { return FormulaValue.Er(CellError.Value, "CHOOSEROWS 行索引不能为 0"); }
             int r = idx > 0 ? (idx - 1) : (rows + idx);
             if (r < 0 || r >= rows) { return FormulaValue.Er(CellError.Value, "CHOOSEROWS 行索引越界"); }
@@ -1177,11 +1181,11 @@ internal static class FormulaDynamic {
 
     private static FormulaValue WrapVector(List<FormulaValue> a, FormulaEval.Ctx ctx, bool byRow) {
         if (a.Count < 2 || a.Count > 3) { return FormulaValue.Er(CellError.Value, "WRAPROWS/WRAPCOLS 需要 2..3 参数"); }
-        int rows = 0; int cols = 0; List<FormulaValue> items = null; FormulaValue err = null;
-        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return err; }
+        int rows = 0; int cols = 0; List<FormulaValue> items; FormulaValue? err = null;
+        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return FormulaDynamic.ErrOr(err); }
         if (rows > 1 && cols > 1) { return FormulaValue.Er(CellError.Value, "WRAPROWS/WRAPCOLS 首参须为一维向量"); }
         int wrapCnt = 1;
-        if (!FormulaDynamic.TryIntArg(a, 1, ctx, 1, out wrapCnt, out err)) { return err; }
+        if (!FormulaDynamic.TryIntArg(a, 1, ctx, 1, out wrapCnt, out err)) { return FormulaDynamic.ErrOr(err); }
         if (wrapCnt < 1) { return FormulaValue.Er(CellError.Num, "wrap_count 须 >= 1"); }
         FormulaValue pad = FormulaValue.Er(CellError.NA, "");
         if (a.Count >= 3 && a[2] != null && a[2].kind != FValKind.Blank) {
@@ -1207,15 +1211,15 @@ internal static class FormulaDynamic {
 
     private static FormulaValue FnExpand(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         if (a.Count < 2 || a.Count > 4) { return FormulaValue.Er(CellError.Value, "EXPAND 需要 2..4 参数"); }
-        int rows = 0; int cols = 0; List<FormulaValue> items = null; FormulaValue err = null;
-        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return err; }
+        int rows = 0; int cols = 0; List<FormulaValue> items; FormulaValue? err = null;
+        if (!FormulaEval.ToMatrix(a[0], ctx, out rows, out cols, out items, out err)) { return FormulaDynamic.ErrOr(err); }
         int outR = rows;
         int outC = cols;
         if (a[1] != null && a[1].kind != FValKind.Blank) {
-            if (!FormulaDynamic.TryIntArg(a, 1, ctx, rows, out outR, out err)) { return err; }
+            if (!FormulaDynamic.TryIntArg(a, 1, ctx, rows, out outR, out err)) { return FormulaDynamic.ErrOr(err); }
         }
         if (a.Count >= 3 && a[2] != null && a[2].kind != FValKind.Blank) {
-            if (!FormulaDynamic.TryIntArg(a, 2, ctx, cols, out outC, out err)) { return err; }
+            if (!FormulaDynamic.TryIntArg(a, 2, ctx, cols, out outC, out err)) { return FormulaDynamic.ErrOr(err); }
         }
         if (outR < rows || outC < cols) { return FormulaValue.Er(CellError.Value, "EXPAND 目标尺寸不能小于源数组"); }
         if ((long)outR * (long)outC > 200000) { return FormulaValue.Er(CellError.Num, "EXPAND 规模超限"); }
@@ -1243,7 +1247,7 @@ public static class XlsxDataTools {
         RangeRef sel, bool hasHeader, List<int> keyRelCols, out string statusOut) {
         statusOut = "";
         if (wb == null) { statusOut = "无工作簿"; return 0 - 1; }
-        Sheet sheet = wb.GetSheet(sheetId);
+        Sheet? sheet = wb.GetSheet(sheetId);
         if (sheet == null) { statusOut = "工作表不存在"; return 0 - 1; }
         RangeRef rng = sel.Normalized();
         int dataStart = hasHeader ? (rng.minRow + 1) : rng.minRow;
@@ -1271,7 +1275,7 @@ public static class XlsxDataTools {
             for (int k = 0; k < colsToCheck.Count; k = k + 1) {
                 if (k > 0) { keySb.Append("\x001f"); }
                 int col = rng.minCol + colsToCheck[k];
-                Cell c = sheet.GetCell(r, col);
+                Cell? c = sheet.GetCell(r, col);
                 if (c == null || c.kind == CellValueKind.Blank) {
                     keySb.Append("B:");
                 } else if (c.kind == CellValueKind.Number) {
@@ -1307,9 +1311,10 @@ public static class XlsxDataTools {
             int srcR = keptRows[i];
             if (dstR == srcR) { continue; }
             for (int c = rng.minCol; c <= rng.maxCol; c = c + 1) {
-                Cell srcCell = sheet.GetCell(srcR, c);
-                string f = srcCell != null && srcCell.HasFormula
-                    ? FormulaShift.Shift(srcCell.formula, srcR, c, dstR - srcR, 0) : null;
+                Cell? srcCell = sheet.GetCell(srcR, c);
+                string? srcF = srcCell != null && srcCell.HasFormula ? srcCell.formula : null;
+                string? f = srcF != null
+                    ? FormulaShift.Shift(srcF, srcR, c, dstR - srcR, 0) : null;
                 CellValue v = sheet.GetCellValue(srcR, c);
                 if (f != null) {
                     // 先写缓存值再写公式：若缓存为 Blank，后写 SetCellValueCommand 会把公式清空。
@@ -1325,7 +1330,7 @@ public static class XlsxDataTools {
         }
         for (int r = dataStart + keptRows.Count; r <= rng.maxRow; r = r + 1) {
             for (int c = rng.minCol; c <= rng.maxCol; c = c + 1) {
-                Cell cur = sheet.GetCell(r, c);
+                Cell? cur = sheet.GetCell(r, c);
                 if (cur == null) { continue; }
                 if (cur.HasFormula) { cmd.Add(new SetCellFormulaCommand(sheetId, r, c, null)); }
                 cmd.Add(new SetCellValueCommand(sheetId, r, c, CellValue.Blank()));
@@ -1360,7 +1365,7 @@ public static class XlsxDataTools {
         RangeRef sel, string sep, bool treatConsecutive, int fixedWidth, out string statusOut) {
         statusOut = "";
         if (wb == null) { statusOut = "无工作簿"; return 0 - 1; }
-        Sheet sheet = wb.GetSheet(sheetId);
+        Sheet? sheet = wb.GetSheet(sheetId);
         if (sheet == null) { statusOut = "工作表不存在"; return 0 - 1; }
         RangeRef rng = sel.Normalized();
         int srcCol = rng.minCol;
@@ -1374,7 +1379,7 @@ public static class XlsxDataTools {
         int splitRows = 0;
         int maxColsWritten = 1;
         for (int r = rng.minRow; r <= rng.maxRow; r = r + 1) {
-            Cell cell = sheet.GetCell(r, srcCol);
+            Cell? cell = sheet.GetCell(r, srcCol);
             if (cell == null || cell.kind == CellValueKind.Blank) { continue; }
             string raw = "";
             if (cell.kind == CellValueKind.Text) { raw = sheet.GetText(r, srcCol); }
@@ -1423,7 +1428,7 @@ public static class XlsxDataTools {
             if (parts.Count > maxColsWritten) { maxColsWritten = parts.Count; }
             for (int p = 0; p < parts.Count && srcCol + p < Sheet.MaxCols; p = p + 1) {
                 int dstCol = srcCol + p;
-                Cell existing = sheet.GetCell(r, dstCol);
+                Cell? existing = sheet.GetCell(r, dstCol);
                 if (existing != null && existing.HasFormula) {
                     cmd.Add(new SetCellFormulaCommand(sheetId, r, dstCol, null));
                 }
@@ -1447,14 +1452,14 @@ public static class XlsxDataTools {
         int targetSheetId, int targetRow, int targetCol,
         int varSheetId, int varRow, int varCol, double candidateX, out double outY) {
         outY = 0.0;
-        Sheet vs = wb.GetSheet(varSheetId);
+        Sheet? vs = wb.GetSheet(varSheetId);
         if (vs == null) { return false; }
         vs.SetCellValue(varRow, varCol, CellValue.Number(candidateX));
         engine.MarkDirty(varSheetId, varRow, varCol);
         engine.RecalculateDirty();
-        Sheet ts = wb.GetSheet(targetSheetId);
+        Sheet? ts = wb.GetSheet(targetSheetId);
         if (ts == null) { return false; }
-        Cell tc = ts.GetCell(targetRow, targetCol);
+        Cell? tc = ts.GetCell(targetRow, targetCol);
         if (tc == null || tc.kind != CellValueKind.Number) { return false; }
         outY = tc.number;
         return outY == outY;
@@ -1470,18 +1475,18 @@ public static class XlsxDataTools {
             res.message = "工作簿或公式引擎不可用";
             return res;
         }
-        Sheet ts = wb.GetSheet(targetSheetId);
-        Sheet vs = wb.GetSheet(varSheetId);
+        Sheet? ts = wb.GetSheet(targetSheetId);
+        Sheet? vs = wb.GetSheet(varSheetId);
         if (ts == null || vs == null) {
             res.message = "目标表或可变表不存在";
             return res;
         }
-        Cell tCell = ts.GetCell(targetRow, targetCol);
+        Cell? tCell = ts.GetCell(targetRow, targetCol);
         if (tCell == null || !tCell.HasFormula) {
             res.message = "目标单元格必须包含公式";
             return res;
         }
-        Cell vCell = vs.GetCell(varRow, varCol);
+        Cell? vCell = vs.GetCell(varRow, varCol);
         if (vCell != null && vCell.HasFormula) {
             res.message = "可变单元格不能是公式";
             return res;

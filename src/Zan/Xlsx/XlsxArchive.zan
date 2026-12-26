@@ -6,50 +6,68 @@ namespace Zan.Xlsx;
 
 // 两条输出路径共享部件规划、XML 内容和顺序。文件路径下只保留正在写入的分块。
 internal class XlsxArchive {
-    private List<ZipEntry> entries;
-    private ZipWriter file;
-    private byte[] buffer;
+    private List<ZipEntry>? entries;
+    private ZipWriter? file;
+    private byte[]? buffer;
     private int pending;
-    internal XlsxWriteRows output;
+    internal XlsxWriteRows? output;
     internal int rowCount;
     internal int colCount;
     internal const int ChunkSize = 262144;
 
-    internal XlsxArchive(ZipWriter file) {
+    internal XlsxArchive(ZipWriter? file) {
         this.file = file;
-        if (file == null) { this.entries = new List<ZipEntry>(); }
+        this.entries = file == null ? new List<ZipEntry>() : null;
+        this.buffer = null;
+        this.output = null;
     }
 
     internal void Add(ZipEntry entry) {
-        if (this.file == null) { this.entries.Add(entry); }
-        else { this.file.AddEntry(entry.name, entry.data, 6); }
+        ZipWriter? f = this.file;
+        if (f == null) {
+            List<ZipEntry>? es = this.entries;
+            if (es != null) { es.Add(entry); }
+        } else {
+            byte[]? d = entry.data;
+            if (d != null) { f.AddEntry(entry.name, d, 6); }
+        }
     }
 
     internal byte[] ToBytes() {
-        return Zip.Create(this.entries, 6);
+        List<ZipEntry>? es = this.entries;
+        return Zip.Create(es != null ? es : new List<ZipEntry>(), 6);
     }
 
     internal bool IsStreaming() { return this.file != null; }
 
     internal void BeginXml(string name) {
-        if (this.file != null) { this.file.BeginEntry(name, 6); }
+        ZipWriter? f = this.file;
+        if (f != null) { f.BeginEntry(name, 6); }
     }
 
     // 分块按字节切分，ZIP 解压后恢复原字节流。只在本次同步调用中借用 builder 缓冲区。
     internal void FlushXml(StringBuilder sb) {
-        if (this.file == null || sb.Length == 0) { return; }
-        if (this.buffer == null) { this.buffer = new byte[XlsxArchive.ChunkSize]; }
+        ZipWriter? f = this.file;
+        if (f == null || sb.Length == 0) { return; }
+        byte[]? existing = this.buffer;
+        byte[] buf;
+        if (existing == null) {
+            buf = new byte[XlsxArchive.ChunkSize];
+            this.buffer = buf;
+        } else {
+            buf = existing;
+        }
         string text = sb.ToString();
         int offset = 0;
         while (offset < text.Length) {
             int len = text.Length - offset;
-            int space = this.buffer.Length - this.pending;
+            int space = buf.Length - this.pending;
             if (len > space) { len = space; }
-            Buffer.CopyString(text, offset, this.buffer, this.pending, len);
+            Buffer.CopyString(text, offset, buf, this.pending, len);
             this.pending = this.pending + len;
             // 单元格或字符串越过边界时，尾部留给下一块，避免为几十字节单独压缩。
-            if (this.pending == this.buffer.Length) {
-                this.file.WriteData(this.buffer, this.pending);
+            if (this.pending == buf.Length) {
+                f.WriteData(buf, this.pending);
                 this.pending = 0;
             }
             offset = offset + len;
@@ -58,15 +76,17 @@ internal class XlsxArchive {
     }
 
     internal void EndXml(string name, StringBuilder sb) {
-        if (this.file == null) {
+        ZipWriter? f = this.file;
+        if (f == null) {
             this.Add(new ZipEntry(name, Encoding.GetBytes(sb.ToString())));
         } else {
             this.FlushXml(sb);
-            if (this.pending > 0) {
-                this.file.WriteData(this.buffer, this.pending);
+            byte[]? buf = this.buffer;
+            if (this.pending > 0 && buf != null) {
+                f.WriteData(buf, this.pending);
                 this.pending = 0;
             }
-            this.file.EndEntry();
+            f.EndEntry();
         }
     }
 }

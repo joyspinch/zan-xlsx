@@ -14,7 +14,8 @@ public class FormulaEval {
     // 单格读取委托（引擎注入：先确保前驱已算，再读模型缓存值；空格返回 Blank）。
     public delegate FormulaValue CellReader(int sheetId, int row, int col);
     // 零分配按需拉取计算委托（仅供聚合快路径在发现未算公式或溢出子格时确保目标格就绪）。
-    public delegate void CellComputer(int sheetId, Sheet sheet, int row, int col);
+    public delegate void CellComputer(int sheetId, Sheet? sheet, int row, int col);
+    internal static FormulaValue EmptyReadCell(int sheetId, int row, int col) { return FormulaValue.Blank(); }
     // 区域逐格访问委托（返回 false 可提前终止）。
     public delegate bool RangeVisitor(FormulaValue v);
 
@@ -25,28 +26,38 @@ public class FormulaEval {
         public int curRow;
         public int curCol;
         public CellReader readCell;
-        public CellComputer ensureCell;
-        public FormulaFuncs funcs;
+        public CellComputer? ensureCell;
+        public FormulaFuncs? funcs;
         public List<string> nameStack;
-        public Dictionary<string, Dictionary<string, int>> lookupCache;
-        public Dictionary<int, List<int>> sortedRowsCache;
+        public Dictionary<string, Dictionary<string, int>>? lookupCache;
+        public Dictionary<int, List<int>>? sortedRowsCache;
         public Dictionary<string, FNode> nameAstCache;
         public int evalDepth;
         public int nameExpansions;
         // Wave 50：LET/LAMBDA 词法作用域栈（栈顶优先查找）。
         public List<Dictionary<string, FormulaValue>> localScopes;
         // 惰性复用的随机数生成器，避免 RAND/RANDBETWEEN/RANDARRAY 每次调用反复走 CSPRNG 系统调用。
-        public Random rng;
+        public Random? rng;
 
         public Ctx(Workbook doc, int curSheetId, CellReader readCell) {
-            this.Init(doc, curSheetId, readCell, null);
+            this.doc = doc;
+            this.curSheetId = curSheetId;
+            this.curRow = 0 - 1;
+            this.curCol = 0 - 1;
+            this.readCell = readCell;
+            this.ensureCell = null;
+            this.funcs = null;
+            this.nameStack = new List<string>();
+            this.lookupCache = null;
+            this.sortedRowsCache = null;
+            this.nameAstCache = new Dictionary<string, FNode>();
+            this.evalDepth = 0;
+            this.nameExpansions = 0;
+            this.localScopes = new List<Dictionary<string, FormulaValue>>();
+            this.rng = null;
         }
 
-        public Ctx(Workbook doc, int curSheetId, CellReader readCell, Dictionary<string, FNode> sharedNameAstCache) {
-            this.Init(doc, curSheetId, readCell, sharedNameAstCache);
-        }
-
-        private void Init(Workbook doc, int curSheetId, CellReader readCell, Dictionary<string, FNode> sharedNameAstCache) {
+        public Ctx(Workbook doc, int curSheetId, CellReader readCell, Dictionary<string, FNode>? sharedNameAstCache) {
             this.doc = doc;
             this.curSheetId = curSheetId;
             this.curRow = 0 - 1;
@@ -65,16 +76,18 @@ public class FormulaEval {
         }
 
         public Random GetRng() {
-            if (this.rng == null) {
-                this.rng = new Random();
+            Random? r = this.rng;
+            if (r == null) {
+                r = new Random();
+                this.rng = r;
             }
-            return this.rng;
+            return r;
         }
 
         internal void ResetForCell(Workbook wb, int sheetId, int row, int col,
-            CellReader reader, CellComputer computer, FormulaFuncs f,
-            Dictionary<string, Dictionary<string, int>> lCache,
-            Dictionary<int, List<int>> sCache) {
+            CellReader reader, CellComputer? computer, FormulaFuncs? f,
+            Dictionary<string, Dictionary<string, int>>? lCache,
+            Dictionary<int, List<int>>? sCache) {
             this.doc = wb;
             this.curSheetId = sheetId;
             this.curRow = row;
@@ -91,8 +104,7 @@ public class FormulaEval {
         }
 
         internal void ReleaseCellRefs() {
-            this.doc = null;
-            this.readCell = null;
+            this.readCell = FormulaEval.EmptyReadCell;
             this.ensureCell = null;
             this.funcs = null;
             this.lookupCache = null;
@@ -102,26 +114,28 @@ public class FormulaEval {
             if (this.localScopes.Count > 0) { this.localScopes.Clear(); }
         }
 
-        public bool LookupLocal(string upperName, out FormulaValue val) {
+        public bool LookupLocal(string upperName, out FormulaValue? val) {
             val = null;
             if (this.localScopes == null || upperName == null || upperName == "") { return false; }
             for (int i = this.localScopes.Count - 1; i >= 0; i = i - 1) {
                 Dictionary<string, FormulaValue> sc = this.localScopes[i];
-                if (sc != null && sc.TryGetValue(upperName, out val)) {
+                FormulaValue found;
+                if (sc != null && sc.TryGetValue(upperName, out found)) {
+                    val = found;
                     return true;
                 }
             }
             return false;
         }
 
-        public Dictionary<string, FormulaValue> CaptureLocals() {
+        public Dictionary<string, FormulaValue>? CaptureLocals() {
             if (this.localScopes == null || this.localScopes.Count == 0) { return null; }
             Dictionary<string, FormulaValue> snap = new Dictionary<string, FormulaValue>();
             for (int i = 0; i < this.localScopes.Count; i = i + 1) {
                 Dictionary<string, FormulaValue> sc = this.localScopes[i];
                 if (sc == null) { continue; }
                 foreach (string k in sc) {
-                    FormulaValue v = null;
+                    FormulaValue v;
                     if (sc.TryGetValue(k, out v)) {
                         snap[k] = v;
                     }
@@ -136,7 +150,7 @@ public class FormulaEval {
     public const int MaxRangeIterateCells = 200000;
 
     // AST 求值入口（带统一求值深度护栏）。
-    public static FormulaValue Eval(FNode node, Ctx ctx) {
+    public static FormulaValue Eval(FNode? node, Ctx ctx) {
         if (node == null) { return FormulaValue.Er(CellError.Value, "空节点"); }
         if (ctx != null) {
             if (ctx.evalDepth >= FormulaEval.MaxEvalDepth) {
@@ -150,7 +164,7 @@ public class FormulaEval {
         return FormulaEval.EvalCore(node, ctx);
     }
 
-    private static FormulaValue EvalCore(FNode node, Ctx ctx) {
+    private static FormulaValue EvalCore(FNode? node, Ctx ctx) {
         if (node == null) { return FormulaValue.Er(CellError.Value, "空节点"); }
         if (node.kind == FNodeKind.Number) { return FormulaValue.Num(node.number); }
         if (node.kind == FNodeKind.Text) { return FormulaValue.Txt(node.text); }
@@ -159,9 +173,10 @@ public class FormulaEval {
         if (node.kind == FNodeKind.Blank) { return FormulaValue.Blank(); }
         if (node.kind == FNodeKind.ArrayLit) {
             List<FormulaValue> vals = new List<FormulaValue>();
-            if (node.args != null) {
-                for (int i = 0; i < node.args.Count; i = i + 1) {
-                    FormulaValue ev = FormulaEval.Eval(node.args[i], ctx);
+            List<FNode>? litArgs = node.args;
+            if (litArgs != null) {
+                for (int i = 0; i < litArgs.Count; i = i + 1) {
+                    FormulaValue ev = FormulaEval.Eval(litArgs[i], ctx);
                     if (ev == null) { ev = FormulaValue.Er(CellError.Value, ""); }
                     else if (ev.kind == FValKind.Range) { ev = FormulaEval.Scalarize(ev, ctx); }
                     vals.Add(ev);
@@ -177,7 +192,7 @@ public class FormulaEval {
         }
         if (node.kind == FNodeKind.RangeRef) {
             if (node.sheetEndName != null && node.sheetEndName.Length > 0) {
-                List<int> sids = FormulaEval.Resolve3DSheetIds(ctx.doc, node.sheetName, node.sheetEndName);
+                List<int>? sids = FormulaEval.Resolve3DSheetIds(ctx.doc, node.sheetName, node.sheetEndName);
                 if (sids == null || sids.Count == 0) {
                     return FormulaValue.Er(CellError.Ref, "3D 表区间 '" + node.sheetName + ":" + node.sheetEndName + "' 不存在");
                 }
@@ -198,7 +213,7 @@ public class FormulaEval {
         if (node.kind == FNodeKind.NameRef) {
             // Wave 50：优先查 LET/LAMBDA 词法作用域局部变量（遮蔽工作簿同名定义，同时支持 SUM(row) 等范围参数传递）。
             if (ctx != null && (node.sheetName == null || node.sheetName == "") && node.text != null) {
-                FormulaValue localV = null;
+                FormulaValue? localV = null;
                 if (ctx.LookupLocal(node.text.ToUpper(), out localV)) {
                     if (localV == null) { return FormulaValue.Blank(); }
                     if (node.isSpillRef && localV.kind == FValKind.Range && localV.range.IsSingleCell()) {
@@ -213,8 +228,8 @@ public class FormulaEval {
             ctx.nameExpansions = ctx.nameExpansions + 1;
             int evalSid = ctx.curSheetId;
             string pushKey = "";
-            FNode subAst = null;
-            FormulaValue nerr = FormulaEval.ResolveNameCached(ctx.doc, ctx.curSheetId, node, ctx.nameStack, ctx.nameAstCache, out evalSid, out pushKey, out subAst);
+            FNode? subAst = null;
+            FormulaValue? nerr = FormulaEval.ResolveNameCached(ctx.doc, ctx.curSheetId, node, ctx.nameStack, ctx.nameAstCache, out evalSid, out pushKey, out subAst);
             if (nerr != null) { return nerr; }
             int savedSid = ctx.curSheetId;
             ctx.curSheetId = evalSid;
@@ -253,9 +268,10 @@ public class FormulaEval {
                 return FormulaValue.Er(CellError.Calc, "目标不是可调用的 LAMBDA");
             }
             List<FormulaValue> callArgs = new List<FormulaValue>();
-            if (node.args != null) {
-                for (int i = 0; i < node.args.Count; i = i + 1) {
-                    FNode an = node.args[i];
+            List<FNode>? invArgs = node.args;
+            if (invArgs != null) {
+                for (int i = 0; i < invArgs.Count; i = i + 1) {
+                    FNode an = invArgs[i];
                     if (an == null || an.kind == FNodeKind.Blank) {
                         callArgs.Add(FormulaValue.Omitted());
                     } else {
@@ -276,23 +292,24 @@ public class FormulaEval {
             if (upFn == "LAMBDA") {
                 return FormulaEval.EvalLambdaDef(node.args, ctx);
             }
+            List<FNode>? callNodeArgs = node.args;
             if (upFn == "ISOMITTED") {
-                if (node.args == null || node.args.Count != 1) {
+                if (callNodeArgs == null || callNodeArgs.Count != 1) {
                     return FormulaValue.Er(CellError.Value, "ISOMITTED 需要 1 个参数");
                 }
-                FNode arg0 = node.args[0];
+                FNode arg0 = callNodeArgs[0];
                 if (arg0 == null || arg0.kind == FNodeKind.Blank) { return FormulaValue.Bl(true); }
                 FormulaValue v0 = FormulaEval.Eval(arg0, ctx);
                 return FormulaValue.Bl(v0 != null && v0.kind == FValKind.Omitted);
             }
             // Wave 50：局部绑定或工作簿命名 LAMBDA 调用（如 LET(f, LAMBDA(x,x+1), f(5)) 或命名公式 SQUARE(7)）。
             if (ctx != null) {
-                FormulaValue boundFn = null;
+                FormulaValue? boundFn = null;
                 if (ctx.LookupLocal(upFn, out boundFn) && boundFn != null && boundFn.kind == FValKind.Lambda) {
                     List<FormulaValue> callArgs = new List<FormulaValue>();
-                    if (node.args != null) {
-                        for (int i = 0; i < node.args.Count; i = i + 1) {
-                            FNode an = node.args[i];
+                    if (callNodeArgs != null) {
+                        for (int i = 0; i < callNodeArgs.Count; i = i + 1) {
+                            FNode an = callNodeArgs[i];
                             if (an == null || an.kind == FNodeKind.Blank) {
                                 callArgs.Add(FormulaValue.Omitted());
                             } else {
@@ -303,15 +320,16 @@ public class FormulaEval {
                     }
                     return FormulaEval.InvokeLambda(boundFn, callArgs, ctx);
                 }
-                if (ctx.funcs != null && !ctx.funcs.Has(upFn) && ctx.doc != null
+                FormulaFuncs? cFuncs = ctx.funcs;
+                if (cFuncs != null && !cFuncs.Has(upFn) && ctx.doc != null
                     && ctx.doc.FindDefinedName(node.funcName, ctx.curSheetId) != null) {
                     FNode tmpName = FNode.NameRef("", node.funcName);
                     FormulaValue namedFn = FormulaEval.Eval(tmpName, ctx);
                     if (namedFn != null && namedFn.kind == FValKind.Lambda) {
                         List<FormulaValue> callArgs = new List<FormulaValue>();
-                        if (node.args != null) {
-                            for (int i = 0; i < node.args.Count; i = i + 1) {
-                                FNode an = node.args[i];
+                        if (callNodeArgs != null) {
+                            for (int i = 0; i < callNodeArgs.Count; i = i + 1) {
+                                FNode an = callNodeArgs[i];
                                 if (an == null || an.kind == FNodeKind.Blank) {
                                     callArgs.Add(FormulaValue.Omitted());
                                 } else {
@@ -325,8 +343,8 @@ public class FormulaEval {
                 }
             }
             // 条件/容错函数惰性短路求值（避免求值未命中分支触发误环、除零或大区间计算）。
-            if (node.args != null) {
-                int argc = node.args.Count;
+            if (callNodeArgs != null) {
+                int argc = callNodeArgs.Count;
                 if (upFn == "IF" && (argc == 2 || argc == 3)) {
                     FormulaValue condRaw = FormulaEval.Eval(node.args[0], ctx);
                     if (condRaw == null) { return FormulaValue.Er(CellError.Calc, "参数求值失败"); }
@@ -381,7 +399,7 @@ public class FormulaEval {
                         FormulaValue kSc = FormulaEval.Scalarize(kRaw, ctx);
                         if (kSc.kind != FValKind.Error) {
                             int cmp = 0;
-                            FormulaValue cmErr = FormulaEval.Compare(exprSc, kSc, out cmp);
+                            FormulaValue? cmErr = FormulaEval.Compare(exprSc, kSc, out cmp);
                             if (cmErr == null && cmp == 0) {
                                 FormulaValue res = FormulaEval.Eval(node.args[si + 1], ctx);
                                 return res != null ? res : FormulaValue.Er(CellError.Calc, "参数求值失败");
@@ -409,12 +427,12 @@ public class FormulaEval {
                     }
                 }
             }
-            int rawArgc = node.args != null ? node.args.Count : 0;
+            int rawArgc = callNodeArgs != null ? callNodeArgs.Count : 0;
             List<FormulaValue> args = new List<FormulaValue>(rawArgc);
-            if (rawArgc > 0) {
+            if (callNodeArgs != null && rawArgc > 0) {
                 for (int i = 0; i < rawArgc; i = i + 1) {
-                    FNode an = node.args[i];
-                    FormulaValue av = null;
+                    FNode an = callNodeArgs[i];
+                    FormulaValue av;
                     bool argWantsRef = FormulaEval.ArgWantsCellRefAsRange(upFn, i);
                     if (argWantsRef && an != null && an.kind == FNodeKind.CellRef && !an.isSpillRef) {
                         int rsid = FormulaEval.SheetIdOf(an, ctx);
@@ -440,14 +458,14 @@ public class FormulaEval {
     }
 
     // Wave 50：LET(name1, val1, ..., body) 顺序绑定词法作用域。
-    private static FormulaValue EvalLet(List<FNode> args, Ctx ctx) {
+    private static FormulaValue EvalLet(List<FNode>? args, Ctx ctx) {
         if (args == null || args.Count < 3 || (args.Count % 2) == 0) {
             return FormulaValue.Er(CellError.Value, "LET 需要奇数个参数（至少 3 个）");
         }
         if (ctx == null) { return FormulaValue.Er(CellError.Calc, "LET 缺少求值上下文"); }
         Dictionary<string, FormulaValue> frame = new Dictionary<string, FormulaValue>();
         ctx.localScopes.Add(frame);
-        FormulaValue result = null;
+        FormulaValue? result = null;
         int pairs = (args.Count - 1) / 2;
         bool ok = true;
         for (int i = 0; i < pairs; i = i + 1) {
@@ -467,11 +485,11 @@ public class FormulaEval {
             if (result == null) { result = FormulaValue.Er(CellError.Calc, "LET 表达式求值失败"); }
         }
         ctx.localScopes.RemoveAt(ctx.localScopes.Count - 1);
-        return result;
+        return result != null ? result : FormulaValue.Er(CellError.Calc, "LET 求值失败");
     }
 
     // Wave 50：LAMBDA([p1, p2, ...], body) 捕获当前词法作用域并构造一等函数值。
-    private static FormulaValue EvalLambdaDef(List<FNode> args, Ctx ctx) {
+    private static FormulaValue EvalLambdaDef(List<FNode>? args, Ctx ctx) {
         if (args == null || args.Count < 1) {
             return FormulaValue.Er(CellError.Value, "LAMBDA 至少需要 1 个计算体参数");
         }
@@ -491,33 +509,35 @@ public class FormulaEval {
             pNames.Add(k);
         }
         FNode body = args[args.Count - 1];
-        Dictionary<string, FormulaValue> closure = ctx != null ? ctx.CaptureLocals() : null;
+        Dictionary<string, FormulaValue>? closure = ctx != null ? ctx.CaptureLocals() : null;
         return FormulaValue.Lam(pNames, body, closure);
     }
 
     // Wave 50：执行 LAMBDA 闭包（含递归深度护栏、可选实参 Omitted 标记与词法环境恢复）。
-    public static FormulaValue InvokeLambda(FormulaValue lam, List<FormulaValue> callArgs, Ctx ctx) {
+    public static FormulaValue InvokeLambda(FormulaValue? lam, List<FormulaValue>? callArgs, Ctx ctx) {
         if (lam == null || lam.kind != FValKind.Lambda || lam.lambdaBody == null) {
             return FormulaValue.Er(CellError.Value, "调用对象不是有效的 LAMBDA");
         }
         if (ctx == null) { return FormulaValue.Er(CellError.Calc, "LAMBDA 缺少求值上下文"); }
-        int paramCnt = lam.lambdaParams != null ? lam.lambdaParams.Count : 0;
+        List<string>? lParams = lam.lambdaParams;
+        int paramCnt = lParams != null ? lParams.Count : 0;
         int argCnt = callArgs != null ? callArgs.Count : 0;
         if (argCnt > paramCnt) {
             return FormulaValue.Er(CellError.Value, "LAMBDA 实参数量超过形参数量");
         }
         Dictionary<string, FormulaValue> frame = new Dictionary<string, FormulaValue>();
-        if (lam.lambdaClosure != null) {
-            foreach (string ck in lam.lambdaClosure) {
-                FormulaValue cv = null;
-                if (lam.lambdaClosure.TryGetValue(ck, out cv)) {
+        Dictionary<string, FormulaValue>? lClosure = lam.lambdaClosure;
+        if (lClosure != null) {
+            foreach (string ck in lClosure) {
+                FormulaValue cv;
+                if (lClosure.TryGetValue(ck, out cv)) {
                     frame[ck] = cv;
                 }
             }
         }
         for (int i = 0; i < paramCnt; i = i + 1) {
-            string pk = lam.lambdaParams[i];
-            if (i < argCnt && callArgs[i] != null) {
+            string pk = lParams != null ? lParams[i] : "";
+            if (callArgs != null && i < argCnt && callArgs[i] != null) {
                 frame[pk] = callArgs[i];
             } else {
                 frame[pk] = FormulaValue.Omitted();
@@ -570,23 +590,27 @@ public class FormulaEval {
     }
 
     // 解析结构化表格引用（Table1[Col] / [@Col] / Table1[[#Headers],[Col]] 等）。
-    public static FormulaValue ResolveStructRef(Workbook doc, int curSheetId, int curRow, int curCol, FNode node) {
+    public static FormulaValue ResolveStructRef(Workbook doc, int curSheetId, int curRow, int curCol, FNode? node) {
         if (doc == null || node == null) { return FormulaValue.Er(CellError.Ref, "无效结构化引用"); }
-        Sheet sh = null;
-        TableDef tb = null;
+        Sheet sh;
+        TableDef tb;
         if (node.text != null && node.text.Length > 0) {
-            tb = doc.FindTableByName(node.text, out sh);
-            if (tb == null || sh == null) {
+            TableDef? foundTb = doc.FindTableByName(node.text, out sh);
+            if (foundTb == null || sh == null) {
                 return FormulaValue.Er(CellError.Name, "未找到表格 '" + node.text + "'");
             }
+            tb = foundTb;
         } else {
-            sh = doc.GetSheet(curSheetId);
-            if (sh != null && curRow >= 0 && curCol >= 0) {
-                tb = sh.FindTableAt(curRow, curCol);
-            }
-            if (tb == null || sh == null) {
+            Sheet? foundSh = doc.GetSheet(curSheetId);
+            if (foundSh == null) {
                 return FormulaValue.Er(CellError.Ref, "当前单元格不在结构化表格内");
             }
+            sh = foundSh;
+            TableDef? foundTb = (curRow >= 0 && curCol >= 0) ? sh.FindTableAt(curRow, curCol) : null;
+            if (foundTb == null) {
+                return FormulaValue.Er(CellError.Ref, "当前单元格不在结构化表格内");
+            }
+            tb = foundTb;
         }
         int c0 = tb.range.minCol;
         int c1 = tb.range.maxCol;
@@ -648,7 +672,7 @@ public class FormulaEval {
 
     public static FormulaValue ReadSpillRangeByCoord(Ctx ctx, int sid, int row, int col) {
         FormulaValue anchorVal = ctx.readCell(sid, row, col);
-        Sheet sheet = ctx.doc != null ? ctx.doc.GetSheet(sid) : null;
+        Sheet? sheet = ctx.doc != null ? ctx.doc.GetSheet(sid) : null;
         if (sheet != null) {
             RangeRef sr;
             if (sheet.TryGetSpillRange(row, col, out sr)) {
@@ -665,20 +689,20 @@ public class FormulaEval {
     // 引用节点的表 id（"" → 当前表；找不到 → -1）。
     public static int SheetIdOf(FNode node, Ctx ctx) {
         if (node.sheetName == null || node.sheetName.Length == 0) { return ctx.curSheetId; }
-        Sheet s = ctx.doc.GetSheetByName(node.sheetName);
+        Sheet? s = ctx.doc.GetSheetByName(node.sheetName);
         if (s == null) { return 0 - 1; }
         return s.id;
     }
 
     // 解析定义名称（带环检测与可选 AST 缓存）。成功返回 null 并输出 evalSheetId / pushKey / subAst；失败返回错误 FormulaValue。
-    public static FormulaValue ResolveName(Workbook doc, int curSheetId, FNode node, List<string> nameStack,
-                                           out int evalSheetId, out string pushKey, out FNode subAst) {
+    public static FormulaValue? ResolveName(Workbook doc, int curSheetId, FNode node, List<string>? nameStack,
+                                           out int evalSheetId, out string pushKey, out FNode? subAst) {
         return FormulaEval.ResolveNameCached(doc, curSheetId, node, nameStack, null, out evalSheetId, out pushKey, out subAst);
     }
 
-    public static FormulaValue ResolveNameCached(Workbook doc, int curSheetId, FNode node, List<string> nameStack,
-                                                 Dictionary<string, FNode> astCache,
-                                                 out int evalSheetId, out string pushKey, out FNode subAst) {
+    public static FormulaValue? ResolveNameCached(Workbook doc, int curSheetId, FNode node, List<string>? nameStack,
+                                                 Dictionary<string, FNode>? astCache,
+                                                 out int evalSheetId, out string pushKey, out FNode? subAst) {
         evalSheetId = curSheetId;
         pushKey = "";
         subAst = null;
@@ -687,11 +711,11 @@ public class FormulaEval {
         }
         int lookupSheetId = curSheetId;
         if (node.sheetName != null && node.sheetName.Length > 0) {
-            Sheet s = doc.GetSheetByName(node.sheetName);
+            Sheet? s = doc.GetSheetByName(node.sheetName);
             if (s == null) { return FormulaValue.Er(CellError.Ref, "表名 '" + node.sheetName + "' 不存在"); }
             lookupSheetId = s.id;
         }
-        DefinedName dn = doc.FindDefinedName(node.text, lookupSheetId);
+        DefinedName? dn = doc.FindDefinedName(node.text, lookupSheetId);
         if (dn == null) {
             return FormulaValue.Er(CellError.Name, "未定义的名称: " + node.text);
         }
@@ -711,25 +735,29 @@ public class FormulaEval {
             return FormulaValue.Er(CellError.Name, "空定义名称: " + dn.name);
         }
         string cacheKey = key + "|" + expr;
-        if (astCache != null && astCache.TryGetValue(cacheKey, out subAst) && subAst != null) {
+        FNode cachedAst;
+        if (astCache != null && astCache.TryGetValue(cacheKey, out cachedAst)) {
+            subAst = cachedAst;
             evalSheetId = dn.scopeSheetId >= 0 ? dn.scopeSheetId : lookupSheetId;
             pushKey = key;
             return null;
         }
         FormulaParser parser = new FormulaParser();
-        subAst = parser.Parse(expr);
-        if (subAst == null) {
+        FNode? parsedAst = parser.Parse(expr);
+        if (parsedAst == null) {
             return FormulaValue.Er(CellError.Name, "名称公式错误: " + dn.name);
         }
+        subAst = parsedAst;
         if (astCache != null && !astCache.ContainsKey(cacheKey)) {
-            astCache.Add(cacheKey, subAst);
+            astCache.Add(cacheKey, parsedAst);
         }
         evalSheetId = dn.scopeSheetId >= 0 ? dn.scopeSheetId : lookupSheetId;
         pushKey = key;
         return null;
     }
 
-    public static FormulaValue EvalAsRangeIfCellRef(FNode node, Ctx ctx) {
+    public static FormulaValue EvalAsRangeIfCellRef(FNode? node, Ctx ctx) {
+        if (node == null) { return FormulaValue.Er(CellError.Value, "空节点"); }
         if (node.kind == FNodeKind.CellRef && !node.isSpillRef) {
             int rsid = FormulaEval.SheetIdOf(node, ctx);
             if (rsid < 0 || node.row < 0 || node.row >= Sheet.MaxRows || node.col < 0 || node.col >= Sheet.MaxCols) {
@@ -740,7 +768,7 @@ public class FormulaEval {
         if (node.kind == FNodeKind.NameRef) {
             // Wave 50：优先查 LET/LAMBDA 词法作用域局部变量（遮蔽工作簿同名定义，同时支持 SUM(row) 等范围参数传递）。
             if (ctx != null && (node.sheetName == null || node.sheetName == "") && node.text != null) {
-                FormulaValue localV = null;
+                FormulaValue? localV = null;
                 if (ctx.LookupLocal(node.text.ToUpper(), out localV)) {
                     if (localV == null) { return FormulaValue.Blank(); }
                     if (node.isSpillRef && localV.kind == FValKind.Range && localV.range.IsSingleCell()) {
@@ -755,8 +783,8 @@ public class FormulaEval {
             ctx.nameExpansions = ctx.nameExpansions + 1;
             int evalSid = ctx.curSheetId;
             string pushKey = "";
-            FNode subAst = null;
-            FormulaValue nerr = FormulaEval.ResolveNameCached(ctx.doc, ctx.curSheetId, node, ctx.nameStack, ctx.nameAstCache, out evalSid, out pushKey, out subAst);
+            FNode? subAst = null;
+            FormulaValue? nerr = FormulaEval.ResolveNameCached(ctx.doc, ctx.curSheetId, node, ctx.nameStack, ctx.nameAstCache, out evalSid, out pushKey, out subAst);
             if (nerr != null) { return nerr; }
             int savedSid = ctx.curSheetId;
             ctx.curSheetId = evalSid;
@@ -787,10 +815,10 @@ public class FormulaEval {
     private static FormulaValue UnaryArray(string op, FormulaValue v, Ctx ctx) {
         int rows = 0;
         int cols = 0;
-        List<FormulaValue> items = null;
-        FormulaValue err = null;
+        List<FormulaValue> items;
+        FormulaValue? err = null;
         if (!FormulaEval.ToMatrix(v, ctx, out rows, out cols, out items, out err)) {
-            return err;
+            return err != null ? err : FormulaValue.Er(CellError.Value, "");
         }
         List<FormulaValue> outItems = new List<FormulaValue>();
         for (int i = 0; i < items.Count; i = i + 1) {
@@ -806,10 +834,10 @@ public class FormulaEval {
         bool aArr = a.kind == FValKind.Array || (a.kind == FValKind.Range && !a.range.IsSingleCell());
         bool bArr = b.kind == FValKind.Array || (b.kind == FValKind.Range && !b.range.IsSingleCell());
         if (aArr || bArr) {
-            int ar = 0; int ac = 0; List<FormulaValue> aItems = null; FormulaValue aErr = null;
-            if (!FormulaEval.ToMatrix(a, ctx, out ar, out ac, out aItems, out aErr)) { return aErr; }
-            int br = 0; int bc = 0; List<FormulaValue> bItems = null; FormulaValue bErr = null;
-            if (!FormulaEval.ToMatrix(b, ctx, out br, out bc, out bItems, out bErr)) { return bErr; }
+            int ar = 0; int ac = 0; List<FormulaValue> aItems; FormulaValue? aErr = null;
+            if (!FormulaEval.ToMatrix(a, ctx, out ar, out ac, out aItems, out aErr)) { return aErr != null ? aErr : FormulaValue.Er(CellError.Value, ""); }
+            int br = 0; int bc = 0; List<FormulaValue> bItems; FormulaValue? bErr = null;
+            if (!FormulaEval.ToMatrix(b, ctx, out br, out bc, out bItems, out bErr)) { return bErr != null ? bErr : FormulaValue.Er(CellError.Value, ""); }
             int outRows = ar > br ? ar : br;
             int outCols = ac > bc ? ac : bc;
             if (outRows <= 0 || outCols <= 0) { return FormulaValue.Er(CellError.Calc, "空数组"); }
@@ -858,7 +886,7 @@ public class FormulaEval {
         }
         if (op == "=" || op == "<>" || op == "<" || op == ">" || op == "<=" || op == ">=") {
             int cmp = 0;
-            FormulaValue cerr = FormulaEval.Compare(av, bv, out cmp);
+            FormulaValue? cerr = FormulaEval.Compare(av, bv, out cmp);
             if (cerr != null) { return cerr; }
             if (op == "=") { return FormulaValue.Bl(cmp == 0); }
             if (op == "<>") { return FormulaValue.Bl(cmp != 0); }
@@ -907,7 +935,7 @@ public class FormulaEval {
     }
 
     // 允许标量 Error 作为 1x1 矩阵参与数组广播（供 IF / IFERROR / IFNA 逐元素选择与兜底使用）。
-    public static bool ToMatrixAllowScalarError(FormulaValue v, Ctx ctx, out int rows, out int cols, out List<FormulaValue> items, out FormulaValue err) {
+    public static bool ToMatrixAllowScalarError(FormulaValue? v, Ctx ctx, out int rows, out int cols, out List<FormulaValue> items, out FormulaValue? err) {
         if (v != null && v.kind == FValKind.Error) {
             rows = 1;
             cols = 1;
@@ -920,7 +948,7 @@ public class FormulaEval {
     }
 
     // 任意 FormulaValue → 二维行主序矩阵（超大整列/整行区域按已用范围截断）。
-    public static bool ToMatrix(FormulaValue v, Ctx ctx, out int rows, out int cols, out List<FormulaValue> items, out FormulaValue err) {
+    public static bool ToMatrix(FormulaValue? v, Ctx ctx, out int rows, out int cols, out List<FormulaValue> items, out FormulaValue? err) {
         rows = 0;
         cols = 0;
         items = new List<FormulaValue>();
@@ -937,9 +965,10 @@ public class FormulaEval {
         if (v.kind == FValKind.Array) {
             rows = v.arrRows;
             cols = v.arrCols;
-            if (v.arrItems != null) {
-                for (int i = 0; i < v.arrItems.Count; i = i + 1) {
-                    FormulaValue it = v.arrItems[i];
+            List<FormulaValue>? vArrItems = v.arrItems;
+            if (vArrItems != null) {
+                for (int i = 0; i < vArrItems.Count; i = i + 1) {
+                    FormulaValue it = vArrItems[i];
                     items.Add(it != null ? it : FormulaValue.Blank());
                 }
             }
@@ -954,7 +983,7 @@ public class FormulaEval {
             if (r0 < 0) { r0 = 0; }
             if (c0 < 0) { c0 = 0; }
             if (rng.Area() > 100000) {
-                Sheet sheet = ctx.doc != null ? ctx.doc.GetSheet(v.rangeSheetId) : null;
+                Sheet? sheet = ctx.doc != null ? ctx.doc.GetSheet(v.rangeSheetId) : null;
                 int maxR = sheet != null && sheet.maxRow >= r0 ? sheet.maxRow : r0;
                 int maxC = sheet != null && sheet.maxCol >= c0 ? sheet.maxCol : c0;
                 if (r1 > maxR) { r1 = maxR; }
@@ -988,14 +1017,16 @@ public class FormulaEval {
         if (v == null) { return FormulaValue.Blank(); }
         if (v.kind == FValKind.Error) { return v; }
         if (v.kind == FValKind.Array) {
-            if (v.arrRows >= 1 && v.arrCols >= 1 && v.arrItems != null && v.arrItems.Count >= 1) {
-                FormulaValue topLeft = v.arrItems[0];
+            List<FormulaValue>? vArrItems = v.arrItems;
+            if (v.arrRows >= 1 && v.arrCols >= 1 && vArrItems != null && vArrItems.Count >= 1) {
+                FormulaValue topLeft = vArrItems[0];
                 return topLeft != null ? topLeft : FormulaValue.Blank();
             }
             return FormulaValue.Er(CellError.Value, "@ 空数组无交点");
         }
         if (v.kind == FValKind.Range) {
-            if (v.rangeSheetIds != null && v.rangeSheetIds.Count > 1) {
+            List<int>? vSids = v.rangeSheetIds;
+            if (vSids != null && vSids.Count > 1) {
                 return FormulaValue.Er(CellError.Value, "@ 不支持多表 3D 区域");
             }
             RangeRef nr = v.range.Normalized();
@@ -1014,17 +1045,17 @@ public class FormulaEval {
     }
 
     // 解析 3D 表区间 [startSheet .. endSheet]（按工作簿当前标签顺序，两端均包含）。
-    public static List<int> Resolve3DSheetIds(Workbook doc, string startSheet, string endSheet) {
+    public static List<int>? Resolve3DSheetIds(Workbook doc, string startSheet, string endSheet) {
         if (doc == null || startSheet == null || endSheet == null || startSheet.Length == 0 || endSheet.Length == 0) {
             return null;
         }
-        Sheet sA = doc.GetSheetByName(startSheet);
-        Sheet sB = doc.GetSheetByName(endSheet);
+        Sheet? sA = doc.GetSheetByName(startSheet);
+        Sheet? sB = doc.GetSheetByName(endSheet);
         if (sA == null || sB == null) { return null; }
         int idxA = 0 - 1;
         int idxB = 0 - 1;
         for (int i = 0; i < doc.SheetCount; i = i + 1) {
-            Sheet sh = doc.SheetAt(i);
+            Sheet? sh = doc.SheetAt(i);
             if (sh == null) { continue; }
             if (sh.id == sA.id) { idxA = i; }
             if (sh.id == sB.id) { idxB = i; }
@@ -1033,7 +1064,7 @@ public class FormulaEval {
         if (idxA > idxB) { int tmp = idxA; idxA = idxB; idxB = tmp; }
         List<int> sids = new List<int>();
         for (int i = idxA; i <= idxB; i = i + 1) {
-            Sheet sh = doc.SheetAt(i);
+            Sheet? sh = doc.SheetAt(i);
             if (sh != null) { sids.Add(sh.id); }
         }
         return sids;
@@ -1042,13 +1073,15 @@ public class FormulaEval {
     // 区域/数组 → 标量（单格解引用；多格 #VALUE!；其他原样）。
     public static FormulaValue Scalarize(FormulaValue v, Ctx ctx) {
         if (v.kind == FValKind.Array) {
-            if (v.arrRows == 1 && v.arrCols == 1 && v.arrItems != null && v.arrItems.Count >= 1) {
-                return v.arrItems[0] != null ? v.arrItems[0] : FormulaValue.Blank();
+            List<FormulaValue>? vArrItems = v.arrItems;
+            if (v.arrRows == 1 && v.arrCols == 1 && vArrItems != null && vArrItems.Count >= 1) {
+                return vArrItems[0] != null ? vArrItems[0] : FormulaValue.Blank();
             }
             return FormulaValue.Er(CellError.Value, "多格数组出现在标量运算里");
         }
         if (v.kind != FValKind.Range) { return v; }
-        if (v.rangeSheetIds != null && v.rangeSheetIds.Count > 1) {
+        List<int>? vSids = v.rangeSheetIds;
+        if (vSids != null && vSids.Count > 1) {
             return FormulaValue.Er(CellError.Value, "3D 区域出现在标量运算里");
         }
         if (v.range.IsSingleCell()) {
@@ -1063,23 +1096,25 @@ public class FormulaEval {
     public static bool RangeIterate(FormulaValue range, Ctx ctx, RangeVisitor visit) {
         if (range == null) { return false; }
         if (range.kind == FValKind.Array) {
-            if (range.arrItems == null) { return true; }
-            for (int i = 0; i < range.arrItems.Count; i = i + 1) {
-                FormulaValue av = range.arrItems[i];
+            List<FormulaValue>? rArrItems = range.arrItems;
+            if (rArrItems == null) { return true; }
+            for (int i = 0; i < rArrItems.Count; i = i + 1) {
+                FormulaValue av = rArrItems[i];
                 if (av == null) { av = FormulaValue.Blank(); }
                 if (!visit(av)) { return false; }
             }
             return true;
         }
         if (range.kind != FValKind.Range) { return false; }
-        if (range.rangeSheetIds != null && range.rangeSheetIds.Count > 0) {
-            for (int si = 0; si < range.rangeSheetIds.Count; si = si + 1) {
-                FormulaValue sub = FormulaValue.Rng(range.rangeSheetIds[si], range.range);
+        List<int>? rSids = range.rangeSheetIds;
+        if (rSids != null && rSids.Count > 0) {
+            for (int si = 0; si < rSids.Count; si = si + 1) {
+                FormulaValue sub = FormulaValue.Rng(rSids[si], range.range);
                 if (!FormulaEval.RangeIterate(sub, ctx, visit)) { return false; }
             }
             return true;
         }
-        Sheet sheet = ctx.doc.GetSheet(range.rangeSheetId);
+        Sheet? sheet = ctx.doc.GetSheet(range.rangeSheetId);
         int maxRow = sheet != null ? sheet.maxRow : 0 - 1;
         int maxCol = sheet != null ? sheet.maxCol : 0 - 1;
         RangeRef nr = range.range.Normalized();
@@ -1111,23 +1146,25 @@ public class FormulaEval {
     public static bool RangeIteratePresent(FormulaValue range, Ctx ctx, RangeVisitor visit) {
         if (range == null) { return false; }
         if (range.kind == FValKind.Array) {
-            if (range.arrItems == null) { return true; }
-            for (int i = 0; i < range.arrItems.Count; i = i + 1) {
-                FormulaValue av = range.arrItems[i];
+            List<FormulaValue>? rArrItems = range.arrItems;
+            if (rArrItems == null) { return true; }
+            for (int i = 0; i < rArrItems.Count; i = i + 1) {
+                FormulaValue av = rArrItems[i];
                 if (av == null || av.kind == FValKind.Blank) { continue; }
                 if (!visit(av)) { return false; }
             }
             return true;
         }
         if (range.kind != FValKind.Range) { return false; }
-        if (range.rangeSheetIds != null && range.rangeSheetIds.Count > 0) {
-            for (int si = 0; si < range.rangeSheetIds.Count; si = si + 1) {
-                FormulaValue sub = FormulaValue.Rng(range.rangeSheetIds[si], range.range);
+        List<int>? rSids = range.rangeSheetIds;
+        if (rSids != null && rSids.Count > 0) {
+            for (int si = 0; si < rSids.Count; si = si + 1) {
+                FormulaValue sub = FormulaValue.Rng(rSids[si], range.range);
                 if (!FormulaEval.RangeIteratePresent(sub, ctx, visit)) { return false; }
             }
             return true;
         }
-        Sheet sheet = ctx.doc.GetSheet(range.rangeSheetId);
+        Sheet? sheet = ctx.doc.GetSheet(range.rangeSheetId);
         if (sheet == null) { return true; }
         int maxRow = sheet.maxRow;
         int maxCol = sheet.maxCol;
@@ -1151,23 +1188,24 @@ public class FormulaEval {
             }
         }
         // 缓冲区只属于本次区域求值，嵌套公式读取不会覆盖外层的列快照。
-        List<int> columnBuffer = null;
+        List<int>? columnBuffer = null;
         if (c1 - c0 + 1 > 32) { columnBuffer = new List<int>(); }
         if (r1 - r0 + 1 <= 64) {
             for (int r = r0; r <= r1; r = r + 1) {
-                Row row = sheet.GetRow(r);
+                Row? row = sheet.GetRow(r);
                 if (row == null || row.CellCount == 0) { continue; }
                 if (!FormulaEval.VisitPresentRowCells(range.rangeSheetId, row, c0, c1, ctx, visit, columnBuffer)) { return false; }
             }
             return true;
         }
-        List<int> sortedAll = null;
-        if (ctx != null && ctx.sortedRowsCache != null) {
-            if (!ctx.sortedRowsCache.TryGetValue(range.rangeSheetId, out sortedAll) || sortedAll == null) {
+        Dictionary<int, List<int>>? sCache = ctx != null ? ctx.sortedRowsCache : null;
+        if (sCache != null) {
+            List<int> sortedAll;
+            if (!sCache.TryGetValue(range.rangeSheetId, out sortedAll)) {
                 sortedAll = new List<int>(sheet.rows.Count);
                 foreach (int rk in sheet.rows) { sortedAll.Add(rk); }
                 if (sortedAll.Count > 1) { FormulaEval.SortInts(sortedAll, 0, sortedAll.Count - 1); }
-                ctx.sortedRowsCache[range.rangeSheetId] = sortedAll;
+                sCache[range.rangeSheetId] = sortedAll;
             }
             // 二分定位首个 >= r0 的行键，单遍扫到 > r1 即止（O(log N + 命中数)）。
             int lo = 0;
@@ -1179,7 +1217,7 @@ public class FormulaEval {
             for (int i = lo; i < sortedAll.Count; i = i + 1) {
                 int rk = sortedAll[i];
                 if (rk > r1) { break; }
-                Row row = sheet.GetRow(rk);
+                Row? row = sheet.GetRow(rk);
                 if (row == null || row.CellCount == 0) { continue; }
                 if (!FormulaEval.VisitPresentRowCells(range.rangeSheetId, row, c0, c1, ctx, visit, columnBuffer)) { return false; }
             }
@@ -1191,28 +1229,29 @@ public class FormulaEval {
         }
         if (rowKeys.Count > 1) { FormulaEval.SortInts(rowKeys, 0, rowKeys.Count - 1); }
         for (int i = 0; i < rowKeys.Count; i = i + 1) {
-            Row row = sheet.GetRow(rowKeys[i]);
+            Row? row = sheet.GetRow(rowKeys[i]);
             if (row == null || row.CellCount == 0) { continue; }
             if (!FormulaEval.VisitPresentRowCells(range.rangeSheetId, row, c0, c1, ctx, visit, columnBuffer)) { return false; }
         }
         return true;
     }
 
-    public static List<int> SortedPresentRows(Sheet sheet, int r0, int r1) {
+    public static List<int> SortedPresentRows(Sheet? sheet, int r0, int r1) {
         return FormulaEval.SortedPresentRowsCached(sheet, r0, r1, null);
     }
 
     // 复用 ctx.sortedRowsCache + 二分定位，避免 SUMIF/SUMIFS/COUNTIFS 反复整表快排。
-    public static List<int> SortedPresentRowsCached(Sheet sheet, int r0, int r1, Ctx ctx) {
+    public static List<int> SortedPresentRowsCached(Sheet? sheet, int r0, int r1, Ctx? ctx) {
         List<int> rowKeys = new List<int>();
         if (sheet == null || r1 < r0 || sheet.rows == null || sheet.rows.Count == 0) { return rowKeys; }
-        if (ctx != null && ctx.sortedRowsCache != null) {
-            List<int> sortedAll = null;
-            if (!ctx.sortedRowsCache.TryGetValue(sheet.id, out sortedAll) || sortedAll == null) {
+        Dictionary<int, List<int>>? sCache = ctx != null ? ctx.sortedRowsCache : null;
+        if (sCache != null) {
+            List<int> sortedAll;
+            if (!sCache.TryGetValue(sheet.id, out sortedAll)) {
                 sortedAll = new List<int>(sheet.rows.Count);
                 foreach (int rk in sheet.rows) { sortedAll.Add(rk); }
                 if (sortedAll.Count > 1) { FormulaEval.SortInts(sortedAll, 0, sortedAll.Count - 1); }
-                ctx.sortedRowsCache[sheet.id] = sortedAll;
+                sCache[sheet.id] = sortedAll;
             }
             int lo = 0;
             int hi = sortedAll.Count;
@@ -1234,7 +1273,7 @@ public class FormulaEval {
         return rowKeys;
     }
 
-    private static bool VisitPresentRowCells(int sheetId, Row row, int c0, int c1, Ctx ctx, RangeVisitor visit, List<int> colKeys) {
+    private static bool VisitPresentRowCells(int sheetId, Row row, int c0, int c1, Ctx ctx, RangeVisitor visit, List<int>? colKeys) {
         if (colKeys == null) {
             for (int c = c0; c <= c1; c = c + 1) {
                 if (row.GetCell(c) == null) { continue; }
@@ -1349,7 +1388,7 @@ public class FormulaEval {
     // 比较（ECMA-376 Excel 比较口径：
     //   Blank 与 Number 按 0 比较，与 Text 按 "" 比较，与 Bool 按 FALSE 比较；
     //   非空跨类型排序：Number < Text < Bool；文本不区分大小写）。
-    public static FormulaValue Compare(FormulaValue a, FormulaValue b, out int cmp) {
+    public static FormulaValue? Compare(FormulaValue a, FormulaValue b, out int cmp) {
         cmp = 0;
         if (a.kind == FValKind.Blank && b.kind == FValKind.Blank) {
             cmp = 0;
