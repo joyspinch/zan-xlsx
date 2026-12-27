@@ -830,21 +830,32 @@ public partial class FormulaFuncsExt {
         return null;
     }
 
-    // 逐偏移判全命中（按已用包络截断大区域；错误格不命中——与 COUNTIF 口径一致）。
+    // 逐偏移判全命中（预解析条件 + 直接 Cell 快路径；按已用包络截断大区域；错误格不命中）。
     private static void ForEachHit(List<FormulaValue> critRanges, List<FormulaValue> crits,
                                    FormulaEval.Ctx ctx, int limitRows, int limitCols, HitVisitor visit) {
-        if (critRanges.Count == 0) { return; }
+        int kCount = critRanges.Count;
+        if (kCount == 0) { return; }
         FormulaValue r0 = critRanges[0];
         int rows = r0.range.RowCount();
         int cols = r0.range.ColCount();
         if (limitRows >= 0 && limitRows < rows) { rows = limitRows; }
         if (limitCols >= 0 && limitCols < cols) { cols = limitCols; }
+        if (rows <= 0 || cols <= 0) { return; }
+        List<FormulaLookup.ParsedCriteria> parsed = new List<FormulaLookup.ParsedCriteria>(kCount);
+        List<Sheet?> sheets = new List<Sheet?>(kCount);
+        bool allSheetsOk = ctx != null && ctx.ensureCell != null;
+        for (int k = 0; k < kCount; k = k + 1) {
+            parsed.Add(FormulaLookup.ParsedCriteria.Parse(crits[k]));
+            Sheet? ks = ctx != null && ctx.doc != null ? ctx.doc.GetSheet(critRanges[k].rangeSheetId) : null;
+            sheets.Add(ks);
+            if (ks == null) { allSheetsOk = false; }
+        }
         int anchorIdx = 0 - 1;
         Sheet? anchorSheet = null;
         if (rows > 64) {
-            for (int k = 0; k < critRanges.Count; k = k + 1) {
-                if (!FormulaLookup.MatchCriteria(FormulaValue.Blank(), crits[k])) {
-                    Sheet? ks = ctx.doc.GetSheet(critRanges[k].rangeSheetId);
+            for (int k = 0; k < kCount; k = k + 1) {
+                if (!parsed[k].matchesBlank) {
+                    Sheet? ks = sheets[k];
                     if (ks != null && (ks.spillRanges == null || ks.spillRanges.Count == 0)) {
                         anchorIdx = k;
                         anchorSheet = ks;
@@ -853,23 +864,51 @@ public partial class FormulaFuncsExt {
                 }
             }
         }
+        FormulaEval.CellComputer? ensure = ctx != null ? ctx.ensureCell : null;
         if (anchorIdx >= 0 && anchorSheet != null) {
             FormulaValue ar = critRanges[anchorIdx];
             int ar0 = ar.range.minRow;
             int ar1 = ar.range.minRow + rows - 1;
-            List<int> present = FormulaEval.SortedPresentRowsCached(anchorSheet, ar0, ar1, ctx);
-            for (int pi = 0; pi < present.Count; pi = pi + 1) {
-                int dr = present[pi] - ar0;
+            List<int> sortedAll = FormulaEval.GetOrBuildSortedRows(anchorSheet, ctx);
+            int lo = 0;
+            int hi = sortedAll.Count;
+            while (lo < hi) {
+                int mid = lo + ((hi - lo) >> 1);
+                if (sortedAll[mid] < ar0) { lo = mid + 1; } else { hi = mid; }
+            }
+            for (int pi = lo; pi < sortedAll.Count; pi = pi + 1) {
+                int pRow = sortedAll[pi];
+                if (pRow > ar1) { break; }
+                int dr = pRow - ar0;
                 for (int dc = 0; dc < cols; dc = dc + 1) {
                     bool all = true;
-                    for (int k = 0; k < critRanges.Count; k = k + 1) {
+                    for (int k = 0; k < kCount; k = k + 1) {
                         FormulaValue rk = critRanges[k];
                         int rr = rk.range.minRow + dr;
                         int cc = rk.range.minCol + dc;
                         if (rr < 0 || rr >= Sheet.MaxRows || cc < 0 || cc >= Sheet.MaxCols) { all = false; break; }
-                        FormulaValue cell = ctx.readCell(rk.rangeSheetId, rr, cc);
-                        if (cell == null) { cell = FormulaValue.Blank(); }
-                        if (!FormulaLookup.MatchCriteria(cell, crits[k])) { all = false; break; }
+                        if (allSheetsOk && ensure != null) {
+                            Sheet? sh = sheets[k];
+                            if (sh == null) { all = false; break; }
+                            Row? rowObj = sh.GetRow(rr);
+                            Cell? cCell = null;
+                            if (rowObj != null) {
+                                Cell tmpC;
+                                if (rowObj.TryGetCell(cc, out tmpC)) {
+                                    if (tmpC.HasFormula || (sh.spillOwners != null && sh.spillOwners.Count > 0 && sh.IsSpillChild(rr, cc))) {
+                                        ensure(rk.rangeSheetId, sh, rr, cc);
+                                        if (rowObj.TryGetCell(cc, out tmpC)) { cCell = tmpC; }
+                                    } else {
+                                        cCell = tmpC;
+                                    }
+                                }
+                            }
+                            if (!parsed[k].MatchesCell(sh, cCell)) { all = false; break; }
+                        } else {
+                            FormulaValue cell = ctx.readCell(rk.rangeSheetId, rr, cc);
+                            if (cell == null) { cell = FormulaValue.Blank(); }
+                            if (!parsed[k].MatchesValue(cell)) { all = false; break; }
+                        }
                     }
                     if (all) {
                         if (!visit(r0.rangeSheetId, r0.range.minRow + dr, r0.range.minCol + dc)) { return; }
@@ -881,14 +920,33 @@ public partial class FormulaFuncsExt {
         for (int dr = 0; dr < rows; dr = dr + 1) {
             for (int dc = 0; dc < cols; dc = dc + 1) {
                 bool all = true;
-                for (int k = 0; k < critRanges.Count; k = k + 1) {
+                for (int k = 0; k < kCount; k = k + 1) {
                     FormulaValue rk = critRanges[k];
                     int rr = rk.range.minRow + dr;
                     int cc = rk.range.minCol + dc;
                     if (rr < 0 || rr >= Sheet.MaxRows || cc < 0 || cc >= Sheet.MaxCols) { all = false; break; }
-                    FormulaValue cell = ctx.readCell(rk.rangeSheetId, rr, cc);
-                    if (cell == null) { cell = FormulaValue.Blank(); }
-                    if (!FormulaLookup.MatchCriteria(cell, crits[k])) { all = false; break; }
+                    if (allSheetsOk && ensure != null) {
+                        Sheet? sh = sheets[k];
+                        if (sh == null) { all = false; break; }
+                        Row? rowObj = sh.GetRow(rr);
+                        Cell? cCell = null;
+                        if (rowObj != null) {
+                            Cell tmpC;
+                            if (rowObj.TryGetCell(cc, out tmpC)) {
+                                if (tmpC.HasFormula || (sh.spillOwners != null && sh.spillOwners.Count > 0 && sh.IsSpillChild(rr, cc))) {
+                                    ensure(rk.rangeSheetId, sh, rr, cc);
+                                    if (rowObj.TryGetCell(cc, out tmpC)) { cCell = tmpC; }
+                                } else {
+                                    cCell = tmpC;
+                                }
+                            }
+                        }
+                        if (!parsed[k].MatchesCell(sh, cCell)) { all = false; break; }
+                    } else {
+                        FormulaValue cell = ctx.readCell(rk.rangeSheetId, rr, cc);
+                        if (cell == null) { cell = FormulaValue.Blank(); }
+                        if (!parsed[k].MatchesValue(cell)) { all = false; break; }
+                    }
                 }
                 if (all) {
                     if (!visit(r0.rangeSheetId, r0.range.minRow + dr, r0.range.minCol + dc)) { return; }

@@ -31,6 +31,7 @@ public class FNode {
     public FNode? right;
     public FNode? operand;
     public string funcName;
+    public string funcNameUpper;
     public List<FNode>? args;
     public int arrRows;
     public int arrCols;
@@ -59,6 +60,7 @@ public class FNode {
         this.right = null;
         this.operand = null;
         this.funcName = "";
+        this.funcNameUpper = "";
         this.args = null;
         this.arrRows = 0;
         this.arrCols = 0;
@@ -129,6 +131,7 @@ public class FNode {
     public static FNode Call(string name, List<FNode> args) {
         FNode n = new FNode(FNodeKind.Call);
         n.funcName = name;
+        n.funcNameUpper = FormulaFuncs.NormalizeFuncName(name);
         n.args = args;
         return n;
     }

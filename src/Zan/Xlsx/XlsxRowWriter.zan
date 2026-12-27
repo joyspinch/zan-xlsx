@@ -17,6 +17,7 @@ public class XlsxRowWriter {
     private int row;
     private int col;
     private string? abortError;
+    private byte[] numScratch;
 
     internal XlsxRowWriter(XlsxArchive archive, StringBuilder xml, int styles) {
         this.archive = archive;
@@ -25,6 +26,7 @@ public class XlsxRowWriter {
         this.styleCount = styles;
         this.columns = new List<string>();
         this.abortError = null;
+        this.numScratch = new byte[40];
         for (int i = 0; i < archive.colCount; i = i + 1) { this.columns.Add(A1.ColumnName(i)); }
     }
 
@@ -99,11 +101,7 @@ public class XlsxRowWriter {
             XlsxWriter.AppendTextItem(sb, value.text);
             sb.Append("</is></c>");
         } else if (value.kind == CellValueKind.Number) {
-            string num = "";
-            if (!NumText.TryEncode(value.number, out num)) { throw new IOException("xlsx: 数字不可表达"); }
-            sb.Append("><v>");
-            sb.Append(num);
-            sb.Append("</v></c>");
+            if (!NumText.TryAppend(sb, value.number, "><v>", "</v></c>", this.numScratch)) { throw new IOException("xlsx: 数字不可表达"); }
         } else if (value.kind == CellValueKind.Bool) {
             sb.Append(value.flag ? " t=\"b\"><v>1</v></c>" : " t=\"b\"><v>0</v></c>");
         } else {

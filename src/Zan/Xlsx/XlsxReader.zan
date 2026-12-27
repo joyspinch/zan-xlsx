@@ -281,18 +281,23 @@ public class XlsxReader {
             }
             string rid = el.AttrOr("r:id", "");
             string partPath = "";
-            XlsxRel rel;
-            if (rid.Length > 0 && rels.TryGetValue(rid, out rel)) {
-                // chartsheet/dialogsheet/macrosheet 不是 worksheet：不建模，按部件透传
-                // 保留（workbook.xml 原 <sheet> 元素与 workbook rels 关系一并合并写回）。
-                if (rel.type != "worksheet") {
-                    this.warnings.Add("sheet '" + name + "': 关系类型 '" + rel.type +
-                        "' 未建模，按部件透传保留");
-                    tabSheetIds.Add(0 - 1);
-                    continue;
+            bool foundRel = false;
+            if (rid.Length > 0) {
+                XlsxRel rel;
+                if (rels.TryGetValue(rid, out rel)) {
+                    foundRel = true;
+                    // chartsheet/dialogsheet/macrosheet 不是 worksheet：不建模，按部件透传
+                    // 保留（workbook.xml 原 <sheet> 元素与 workbook rels 关系一并合并写回）。
+                    if (rel.type != "worksheet") {
+                        this.warnings.Add("sheet '" + name + "': 关系类型 '" + rel.type +
+                            "' 未建模，按部件透传保留");
+                        tabSheetIds.Add(0 - 1);
+                        continue;
+                    }
+                    partPath = XlsxReader.JoinPath(workbookPath, rel.target);
                 }
-                partPath = XlsxReader.JoinPath(workbookPath, rel.target);
-            } else {
+            }
+            if (!foundRel) {
                 this.warnings.Add("xml[" + workbookPath + "]: sheet '" + name + "' 的 r:id '" + rid + "' 无关系，部件按缺失处理");
             }
             Sheet? sheet = null;
@@ -1473,12 +1478,17 @@ public class XlsxReader {
             Dictionary<int, RichItem>? sRich0 = this.sharedRich;
             if (idxOk && ss0 != null && idx >= 0 && idx < ss0.Count) {
                 string txt = ss0[idx];
-                RichItem item;
-                if (sRich0 != null && sRich0.TryGetValue(idx, out item)) {
-                    richRaw = item.raw;
-                    richPlain = txt;
-                    richRuns = item.runs;
-                } else if (!sheet.IsSpillChild(row, col)) {
+                bool foundRich = false;
+                if (sRich0 != null) {
+                    RichItem item;
+                    if (sRich0.TryGetValue(idx, out item)) {
+                        foundRich = true;
+                        richRaw = item.raw;
+                        richPlain = txt;
+                        richRuns = item.runs;
+                    }
+                }
+                if (!foundRich && !sheet.IsSpillChild(row, col)) {
                     sheet.SetCellText(row, col, txt);
                     return;
                 }
@@ -1583,8 +1593,12 @@ public class XlsxReader {
             return;
         }
         Dictionary<int, XlsxSharedFormula>? sm1 = this.sharedMasters;
-        XlsxSharedFormula master;
-        if (sm1 == null || !sm1.TryGetValue(si, out master)) {
+        XlsxSharedFormula? masterObj = null;
+        if (sm1 != null) {
+            XlsxSharedFormula mTmp;
+            if (sm1.TryGetValue(si, out mTmp)) { masterObj = mTmp; }
+        }
+        if (masterObj == null) {
             List<int>? pr = this.pendingSharedRows;
             List<int>? pc = this.pendingSharedCols;
             List<int>? ps = this.pendingSharedSis;
@@ -1601,8 +1615,8 @@ public class XlsxReader {
             ps.Add(si);
             return;
         }
-        string shifted = FormulaShift.Shift(master.formula, master.row, master.col,
-            row - master.row, col - master.col);
+        string shifted = FormulaShift.Shift(masterObj.formula, masterObj.row, masterObj.col,
+            row - masterObj.row, col - masterObj.col);
         if (shifted == null || shifted.Length == 0) {
             this.warnings.Add("cell: 共享公式从属格 si=" + si.ToString() + " 平移失败，公式留空");
             return;

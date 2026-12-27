@@ -491,7 +491,7 @@ public class FormulaEngine {
             return v;
         }
         if (node.kind == FNodeKind.Call && node.funcName != null) {
-            string up = FormulaFuncs.NormalizeFuncName(node.funcName);
+            string up = node.funcNameUpper.Length > 0 ? node.funcNameUpper : FormulaFuncs.NormalizeFuncName(node.funcName);
             if (up == "TODAY" || up == "NOW" || up == "RAND" || up == "RANDBETWEEN" ||
                 up == "RANDARRAY" || up == "INDIRECT" || up == "OFFSET") {
                 return true;

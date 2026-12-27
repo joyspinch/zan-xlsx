@@ -84,7 +84,8 @@ public class FormulaParser {
         }
         if (this.pos < this.tokens.Count) {
             FToken rest = this.tokens[this.pos];
-            this.error = "公式尾部有多余内容: '" + rest.text + "'";
+            string restText = rest.kind == "num" ? rest.num.ToString() : rest.text;
+            this.error = "公式尾部有多余内容: '" + restText + "'";
             this.ClearActiveTokens();
             return null;
         }
@@ -179,10 +180,9 @@ public class FormulaParser {
                     while (i < slen && s[i] >= 48 && s[i] <= 57) { i = i + 1; }
                     if (i == expStart) { i = save; }
                 }
-                string numText = s.Substring(start, i - start);
                 double v = 0.0;
-                if (!NumText.TryParse(numText, out v)) { return false; }
-                this.EmitToken("num", numText, v);
+                if (!NumText.TryParseSpan(s, start, i - start, out v)) { return false; }
+                this.EmitToken("num", "", v);
                 continue;
             }
             if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 || c == 36 || c >= 128) {
@@ -588,10 +588,10 @@ public class FormulaParser {
                 }
                 return FNode.Call(t.text, args);
             }
-            // TRUE/FALSE。
-            string upper = t.text.ToUpper();
-            if (upper == "TRUE") { return FNode.Bool(true); }
-            if (upper == "FALSE") { return FNode.Bool(false); }
+            // TRUE/FALSE（零分配 ASCII 大小写无关比对，避免对每个单元格引用触发 ToUpper 分配）。
+            int wlen = t.text.Length;
+            if (wlen == 4 && FormulaEval.EqualsAsciiUpper(t.text, "TRUE")) { return FNode.Bool(true); }
+            if (wlen == 5 && FormulaEval.EqualsAsciiUpper(t.text, "FALSE")) { return FNode.Bool(false); }
             // 全列区域 A:B / $A:$B / $A:B（两端纯列词才走；A1:B 的混合形态在
             // ParseRangeTail。W6c 起接受 $ 旗标端点——修 W6a 实证缺陷②）。
             FToken? colonW = this.Peek();

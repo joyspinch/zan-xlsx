@@ -116,11 +116,12 @@ public class FormulaEval {
 
         public bool LookupLocal(string upperName, out FormulaValue? val) {
             val = null;
-            if (this.localScopes == null || upperName == null || upperName == "") { return false; }
+            if (this.localScopes == null || this.localScopes.Count == 0 || upperName == null || upperName == "") { return false; }
             for (int i = this.localScopes.Count - 1; i >= 0; i = i - 1) {
-                Dictionary<string, FormulaValue> sc = this.localScopes[i];
+                Dictionary<string, FormulaValue>? sc = this.localScopes[i];
+                if (sc == null) { continue; }
                 FormulaValue found;
-                if (sc != null && sc.TryGetValue(upperName, out found)) {
+                if (sc.TryGetValue(upperName, out found)) {
                     val = found;
                     return true;
                 }
@@ -212,7 +213,7 @@ public class FormulaEval {
         }
         if (node.kind == FNodeKind.NameRef) {
             // Wave 50：优先查 LET/LAMBDA 词法作用域局部变量（遮蔽工作簿同名定义，同时支持 SUM(row) 等范围参数传递）。
-            if (ctx != null && (node.sheetName == null || node.sheetName == "") && node.text != null) {
+            if (ctx != null && ctx.localScopes != null && ctx.localScopes.Count > 0 && (node.sheetName == null || node.sheetName == "") && node.text != null) {
                 FormulaValue? localV = null;
                 if (ctx.LookupLocal(node.text.ToUpper(), out localV)) {
                     if (localV == null) { return FormulaValue.Blank(); }
@@ -283,7 +284,9 @@ public class FormulaEval {
             return FormulaEval.InvokeLambda(callee, callArgs, ctx);
         }
         if (node.kind == FNodeKind.Call) {
-            string upFn = FormulaFuncs.NormalizeFuncName(node.funcName);
+            string upFn = (node.funcNameUpper != null && node.funcNameUpper.Length > 0)
+                ? node.funcNameUpper
+                : FormulaFuncs.NormalizeFuncName(node.funcName);
             if (node.funcName == "#NAME_TOKEN") { return FormulaValue.Er(CellError.Name, "未定义的名称"); }
             // Wave 50：Excel 365 特殊求值形式（LET / LAMBDA / ISOMITTED）。
             if (upFn == "LET") {
@@ -304,21 +307,23 @@ public class FormulaEval {
             }
             // Wave 50：局部绑定或工作簿命名 LAMBDA 调用（如 LET(f, LAMBDA(x,x+1), f(5)) 或命名公式 SQUARE(7)）。
             if (ctx != null) {
-                FormulaValue? boundFn = null;
-                if (ctx.LookupLocal(upFn, out boundFn) && boundFn != null && boundFn.kind == FValKind.Lambda) {
-                    List<FormulaValue> callArgs = new List<FormulaValue>();
-                    if (callNodeArgs != null) {
-                        for (int i = 0; i < callNodeArgs.Count; i = i + 1) {
-                            FNode an = callNodeArgs[i];
-                            if (an == null || an.kind == FNodeKind.Blank) {
-                                callArgs.Add(FormulaValue.Omitted());
-                            } else {
-                                FormulaValue av = FormulaEval.Eval(an, ctx);
-                                callArgs.Add(av != null ? av : FormulaValue.Er(CellError.Calc, "参数求值失败"));
+                if (ctx.localScopes != null && ctx.localScopes.Count > 0) {
+                    FormulaValue? boundFn = null;
+                    if (ctx.LookupLocal(upFn, out boundFn) && boundFn != null && boundFn.kind == FValKind.Lambda) {
+                        List<FormulaValue> callArgs = new List<FormulaValue>();
+                        if (callNodeArgs != null) {
+                            for (int i = 0; i < callNodeArgs.Count; i = i + 1) {
+                                FNode an = callNodeArgs[i];
+                                if (an == null || an.kind == FNodeKind.Blank) {
+                                    callArgs.Add(FormulaValue.Omitted());
+                                } else {
+                                    FormulaValue av = FormulaEval.Eval(an, ctx);
+                                    callArgs.Add(av != null ? av : FormulaValue.Er(CellError.Calc, "参数求值失败"));
+                                }
                             }
                         }
+                        return FormulaEval.InvokeLambda(boundFn, callArgs, ctx);
                     }
-                    return FormulaEval.InvokeLambda(boundFn, callArgs, ctx);
                 }
                 FormulaFuncs? cFuncs = ctx.funcs;
                 if (cFuncs != null && !cFuncs.Has(upFn) && ctx.doc != null
@@ -452,7 +457,7 @@ public class FormulaEval {
                     args.Add(av);
                 }
             }
-            return FormulaFuncs.Call(node.funcName, args, ctx);
+            return FormulaFuncs.CallNormalized(upFn, node.funcName, args, ctx);
         }
         return FormulaValue.Er(CellError.Calc, "未知节点");
     }
@@ -735,12 +740,14 @@ public class FormulaEval {
             return FormulaValue.Er(CellError.Name, "空定义名称: " + dn.name);
         }
         string cacheKey = key + "|" + expr;
-        FNode cachedAst;
-        if (astCache != null && astCache.TryGetValue(cacheKey, out cachedAst)) {
-            subAst = cachedAst;
-            evalSheetId = dn.scopeSheetId >= 0 ? dn.scopeSheetId : lookupSheetId;
-            pushKey = key;
-            return null;
+        if (astCache != null) {
+            FNode cachedAst;
+            if (astCache.TryGetValue(cacheKey, out cachedAst)) {
+                subAst = cachedAst;
+                evalSheetId = dn.scopeSheetId >= 0 ? dn.scopeSheetId : lookupSheetId;
+                pushKey = key;
+                return null;
+            }
         }
         FormulaParser parser = new FormulaParser();
         FNode? parsedAst = parser.Parse(expr);
@@ -767,7 +774,7 @@ public class FormulaEval {
         }
         if (node.kind == FNodeKind.NameRef) {
             // Wave 50：优先查 LET/LAMBDA 词法作用域局部变量（遮蔽工作簿同名定义，同时支持 SUM(row) 等范围参数传递）。
-            if (ctx != null && (node.sheetName == null || node.sheetName == "") && node.text != null) {
+            if (ctx != null && ctx.localScopes != null && ctx.localScopes.Count > 0 && (node.sheetName == null || node.sheetName == "") && node.text != null) {
                 FormulaValue? localV = null;
                 if (ctx.LookupLocal(node.text.ToUpper(), out localV)) {
                     if (localV == null) { return FormulaValue.Blank(); }
@@ -1236,6 +1243,24 @@ public class FormulaEval {
         return true;
     }
 
+    internal static List<int> GetOrBuildSortedRows(Sheet? sheet, Ctx? ctx) {
+        if (sheet == null || sheet.rows == null || sheet.rows.Count == 0) { return new List<int>(); }
+        Dictionary<int, List<int>>? sCache = ctx != null ? ctx.sortedRowsCache : null;
+        if (sCache != null) {
+            List<int> sortedAll;
+            if (sCache.TryGetValue(sheet.id, out sortedAll)) { return sortedAll; }
+            sortedAll = new List<int>(sheet.rows.Count);
+            foreach (int rk in sheet.rows) { sortedAll.Add(rk); }
+            if (sortedAll.Count > 1) { FormulaEval.SortInts(sortedAll, 0, sortedAll.Count - 1); }
+            sCache[sheet.id] = sortedAll;
+            return sortedAll;
+        }
+        List<int> rows = new List<int>(sheet.rows.Count);
+        foreach (int rk in sheet.rows) { rows.Add(rk); }
+        if (rows.Count > 1) { FormulaEval.SortInts(rows, 0, rows.Count - 1); }
+        return rows;
+    }
+
     public static List<int> SortedPresentRows(Sheet? sheet, int r0, int r1) {
         return FormulaEval.SortedPresentRowsCached(sheet, r0, r1, null);
     }
@@ -1246,13 +1271,8 @@ public class FormulaEval {
         if (sheet == null || r1 < r0 || sheet.rows == null || sheet.rows.Count == 0) { return rowKeys; }
         Dictionary<int, List<int>>? sCache = ctx != null ? ctx.sortedRowsCache : null;
         if (sCache != null) {
-            List<int> sortedAll;
-            if (!sCache.TryGetValue(sheet.id, out sortedAll)) {
-                sortedAll = new List<int>(sheet.rows.Count);
-                foreach (int rk in sheet.rows) { sortedAll.Add(rk); }
-                if (sortedAll.Count > 1) { FormulaEval.SortInts(sortedAll, 0, sortedAll.Count - 1); }
-                sCache[sheet.id] = sortedAll;
-            }
+            List<int>? sortedAll = FormulaEval.GetOrBuildSortedRows(sheet, ctx);
+            if (sortedAll == null) { return rowKeys; }
             int lo = 0;
             int hi = sortedAll.Count;
             while (lo < hi) {
@@ -1345,6 +1365,95 @@ public class FormulaEval {
 
     // ---- 强转 ----
 
+    // 零分配 ASCII 不区分大小写匹配（upperTarget 须全大写 ASCII）。
+    internal static bool EqualsAsciiUpper(string? s, string upperTarget) {
+        if (s == null || s.Length != upperTarget.Length) { return false; }
+        for (int i = 0; i < s.Length; i = i + 1) {
+            int c = (int)s[i];
+            if (c >= 97 && c <= 122) { c = c - 32; }
+            if (c != (int)upperTarget[i]) { return false; }
+        }
+        return true;
+    }
+
+    // 零分配解析前后可带空白的 "TRUE"/"FALSE" 文本。
+    internal static bool TryParseBoolText(string? s, out bool val) {
+        val = false;
+        if (s == null) { return false; }
+        int lo = 0;
+        int hi = s.Length;
+        while (lo < hi) {
+            int c = (int)s[lo];
+            if (c == 32 || c == 9 || c == 10 || c == 13) { lo = lo + 1; } else { break; }
+        }
+        while (hi > lo) {
+            int c = (int)s[hi - 1];
+            if (c == 32 || c == 9 || c == 10 || c == 13) { hi = hi - 1; } else { break; }
+        }
+        int len = hi - lo;
+        if (len == 4) {
+            int c0 = (int)s[lo]; if (c0 >= 97 && c0 <= 122) { c0 = c0 - 32; }
+            int c1 = (int)s[lo + 1]; if (c1 >= 97 && c1 <= 122) { c1 = c1 - 32; }
+            int c2 = (int)s[lo + 2]; if (c2 >= 97 && c2 <= 122) { c2 = c2 - 32; }
+            int c3 = (int)s[lo + 3]; if (c3 >= 97 && c3 <= 122) { c3 = c3 - 32; }
+            if (c0 == 84 && c1 == 82 && c2 == 85 && c3 == 69) {
+                val = true;
+                return true;
+            }
+            return false;
+        }
+        if (len == 5) {
+            int c0 = (int)s[lo]; if (c0 >= 97 && c0 <= 122) { c0 = c0 - 32; }
+            int c1 = (int)s[lo + 1]; if (c1 >= 97 && c1 <= 122) { c1 = c1 - 32; }
+            int c2 = (int)s[lo + 2]; if (c2 >= 97 && c2 <= 122) { c2 = c2 - 32; }
+            int c3 = (int)s[lo + 3]; if (c3 >= 97 && c3 <= 122) { c3 = c3 - 32; }
+            int c4 = (int)s[lo + 4]; if (c4 >= 97 && c4 <= 122) { c4 = c4 - 32; }
+            if (c0 == 70 && c1 == 65 && c2 == 76 && c3 == 83 && c4 == 69) {
+                val = false;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // 零分配 ASCII 不区分大小写序比较（遇非 ASCII 回退完整 ToLower）。
+    public static int StrCompareIgnoreCase(string a, string b) {
+        int la = a.Length;
+        int lb = b.Length;
+        int n = la < lb ? la : lb;
+        for (int i = 0; i < n; i = i + 1) {
+            int ca = (int)a[i];
+            int cb = (int)b[i];
+            if ((ca | cb) >= 128) {
+                return FormulaEval.StrCompare(a.ToLower(), b.ToLower());
+            }
+            if (ca >= 65 && ca <= 90) { ca = ca + 32; }
+            if (cb >= 65 && cb <= 90) { cb = cb + 32; }
+            if (ca != cb) { return ca < cb ? (0 - 1) : 1; }
+        }
+        if (la < lb) { return 0 - 1; }
+        if (la > lb) { return 1; }
+        return 0;
+    }
+
+    // 零分配 ASCII 不区分大小写相等判断（遇非 ASCII 回退完整 ToLower）。
+    public static bool StrEqualsIgnoreCase(string a, string b) {
+        int la = a.Length;
+        int lb = b.Length;
+        int n = la < lb ? la : lb;
+        for (int i = 0; i < n; i = i + 1) {
+            int ca = (int)a[i];
+            int cb = (int)b[i];
+            if ((ca | cb) >= 128) {
+                return a.ToLower() == b.ToLower();
+            }
+            if (ca >= 65 && ca <= 90) { ca = ca + 32; }
+            if (cb >= 65 && cb <= 90) { cb = cb + 32; }
+            if (ca != cb) { return false; }
+        }
+        return la == lb;
+    }
+
     // → 数字（Excel 算术口径）。
     public static FormulaValue ToNumber(FormulaValue v) {
         if (v.kind == FValKind.Number) { return v; }
@@ -1354,9 +1463,8 @@ public class FormulaEval {
             double n = 0.0;
             if (NumText.TryParse(v.text, out n)) { return FormulaValue.Num(n); }
             // "TRUE"/"FALSE" 文本也当布尔数（Excel 口径）。
-            string up = v.text.Trim().ToUpper();
-            if (up == "TRUE") { return FormulaValue.Num(1.0); }
-            if (up == "FALSE") { return FormulaValue.Num(0.0); }
+            bool bv = false;
+            if (FormulaEval.TryParseBoolText(v.text, out bv)) { return FormulaValue.Num(bv ? 1.0 : 0.0); }
             return FormulaValue.Er(CellError.Value, "文本 '" + v.text + "' 不是数字");
         }
         return FormulaValue.Er(CellError.Value, "值不能转数字");
@@ -1377,9 +1485,8 @@ public class FormulaEval {
         if (v.kind == FValKind.Blank) { return FormulaValue.Bl(false); }
         if (v.kind == FValKind.Number) { return FormulaValue.Bl(v.number != 0.0); }
         if (v.kind == FValKind.Text) {
-            string up = v.text.Trim().ToUpper();
-            if (up == "TRUE") { return FormulaValue.Bl(true); }
-            if (up == "FALSE") { return FormulaValue.Bl(false); }
+            bool bv = false;
+            if (FormulaEval.TryParseBoolText(v.text, out bv)) { return FormulaValue.Bl(bv); }
             return FormulaValue.Er(CellError.Value, "文本 '" + v.text + "' 不是逻辑值");
         }
         return FormulaValue.Er(CellError.Value, "值不能转逻辑值");
@@ -1441,7 +1548,7 @@ public class FormulaEval {
             }
             string ta = a.kind == FValKind.Text && a.text != null ? a.text : "";
             string tb = b.kind == FValKind.Text && b.text != null ? b.text : "";
-            cmp = FormulaEval.StrCompare(ta.ToLower(), tb.ToLower());
+            cmp = FormulaEval.StrCompareIgnoreCase(ta, tb);
             return null;
         }
         // 非空跨类型序：Number(0) < Text(1) < Bool(2)。

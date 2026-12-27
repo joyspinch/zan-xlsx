@@ -1434,12 +1434,14 @@ public partial class XlsxWriter {
             dropped[j] = false;
             modelIdx[j] = 0 - 1;
             string rid = el.AttrOr("r:id", "");
-            OoxmlRelEntry rel;
             bool worksheetType = false;
             string path = "";
-            if (rid.Length > 0 && byRid.TryGetValue(rid, out rel)) {
-                worksheetType = rel.tail == "worksheet";
-                if (worksheetType) { path = OoxmlPackage.ResolveTarget(pkg.workbookPath, rel.target); }
+            if (rid.Length > 0) {
+                OoxmlRelEntry rel;
+                if (byRid.TryGetValue(rid, out rel)) {
+                    worksheetType = rel.tail == "worksheet";
+                    if (worksheetType) { path = OoxmlPackage.ResolveTarget(pkg.workbookPath, rel.target); }
+                }
             }
             if (worksheetType) {
                 int mi = 0 - 1;
