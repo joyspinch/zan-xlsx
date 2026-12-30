@@ -120,7 +120,7 @@ internal class FormulaLookup {
 
     private static bool IsWildcardLookup(FormulaValue lookup) {
         if (lookup == null || lookup.kind != FValKind.Text || lookup.text == null) { return false; }
-        return lookup.text.IndexOf("*") >= 0 || lookup.text.IndexOf("?") >= 0 || lookup.text.IndexOf("~") >= 0;
+        return lookup.text!.IndexOf("*") >= 0 || lookup.text!.IndexOf("?") >= 0 || lookup.text!.IndexOf("~") >= 0;
     }
 
     private static string ExactLookupKey(FormulaValue v) {
@@ -134,7 +134,7 @@ internal class FormulaLookup {
             return v.flag ? "B:1" : "B:0";
         }
         if (v.kind == FValKind.Text) {
-            return "T:" + (v.text == null ? "" : v.text.ToLower());
+            return "T:" + (v.text == null ? "" : v.text!.ToLower());
         }
         return "";
     }
@@ -489,7 +489,7 @@ internal class FormulaLookup {
         public int op;
         public double numVal;
         public bool boolVal;
-        public string textVal;
+        public string? textVal;
         public string textLower;
         public bool matchesBlank;
 
@@ -529,20 +529,20 @@ internal class FormulaLookup {
                 pc.matchesBlank = false;
                 return pc;
             }
-            string text = crit.text != null ? crit.text : "";
+            string? text = crit.text != null ? crit.text : "";
             int op = 0;
-            string rest = text;
+            string? rest = text;
             bool explicitEq = false;
-            if (text.Length >= 2) {
+            if (text!.Length >= 2) {
                 int c0 = text[0] & 255;
                 int c1 = text[1] & 255;
-                if (c0 == 62 && c1 == 61) { op = 4; rest = text.Substring(2); }       // >=
-                else if (c0 == 60 && c1 == 61) { op = 5; rest = text.Substring(2); }  // <=
-                else if (c0 == 60 && c1 == 62) { op = 1; rest = text.Substring(2); }  // <>
-                else if (c0 == 62) { op = 2; rest = text.Substring(1); }              // >
-                else if (c0 == 60) { op = 3; rest = text.Substring(1); }              // <
-                else if (c0 == 61) { op = 0; rest = text.Substring(1); explicitEq = true; }
-            } else if (text.Length == 1) {
+                if (c0 == 62 && c1 == 61) { op = 4; rest = text!.Substring(2); }       // >=
+                else if (c0 == 60 && c1 == 61) { op = 5; rest = text!.Substring(2); }  // <=
+                else if (c0 == 60 && c1 == 62) { op = 1; rest = text!.Substring(2); }  // <>
+                else if (c0 == 62) { op = 2; rest = text!.Substring(1); }              // >
+                else if (c0 == 60) { op = 3; rest = text!.Substring(1); }              // <
+                else if (c0 == 61) { op = 0; rest = text!.Substring(1); explicitEq = true; }
+            } else if (text!.Length == 1) {
                 int c0 = text[0] & 255;
                 if (c0 == 62) { op = 2; rest = ""; }
                 else if (c0 == 60) { op = 3; rest = ""; }
@@ -550,60 +550,60 @@ internal class FormulaLookup {
             }
             pc.op = op;
             double num = 0.0;
-            if (rest.Length > 0 && NumText.TryParse(rest, out num)) {
+            if (rest!.Length > 0 && NumText.TryParse(rest!, out num)) {
                 pc.mode = 2;
                 pc.numVal = num;
                 pc.matchesBlank = (op == 1);
                 return pc;
             }
             bool bv = false;
-            if (rest.Length >= 4 && rest.Length <= 5 && (op == 0 || op == 1) && FormulaEval.TryParseBoolText(rest, out bv)) {
+            if (rest!.Length >= 4 && rest!.Length <= 5 && (op == 0 || op == 1) && FormulaEval.TryParseBoolText(rest, out bv)) {
                 pc.mode = 3;
                 pc.boolVal = bv;
                 pc.matchesBlank = (op == 1);
                 return pc;
             }
             if (op == 0) {
-                if (rest.Length == 0) {
+                if (rest!.Length == 0) {
                     pc.mode = explicitEq ? 1 : 7;
                     pc.matchesBlank = true;
                     return pc;
                 }
-                if (rest.IndexOf("*") >= 0 || rest.IndexOf("?") >= 0 || rest.IndexOf("~") >= 0) {
+                if (rest!.IndexOf("*") >= 0 || rest!.IndexOf("?") >= 0 || rest!.IndexOf("~") >= 0) {
                     pc.mode = 5;
                     pc.textVal = rest;
-                    pc.textLower = rest.ToLower();
+                    pc.textLower = rest!.ToLower();
                     pc.matchesBlank = false;
                     return pc;
                 }
                 pc.mode = 4;
                 pc.textVal = rest;
-                pc.textLower = rest.ToLower();
+                pc.textLower = rest!.ToLower();
                 pc.matchesBlank = false;
                 return pc;
             }
             if (op == 1) {
-                if (rest.Length == 0) {
+                if (rest!.Length == 0) {
                     pc.mode = 8;
                     pc.matchesBlank = false;
                     return pc;
                 }
-                if (rest.IndexOf("*") >= 0 || rest.IndexOf("?") >= 0 || rest.IndexOf("~") >= 0) {
+                if (rest!.IndexOf("*") >= 0 || rest!.IndexOf("?") >= 0 || rest!.IndexOf("~") >= 0) {
                     pc.mode = 5;
                     pc.textVal = rest;
-                    pc.textLower = rest.ToLower();
+                    pc.textLower = rest!.ToLower();
                     pc.matchesBlank = true;
                     return pc;
                 }
                 pc.mode = 4;
                 pc.textVal = rest;
-                pc.textLower = rest.ToLower();
+                pc.textLower = rest!.ToLower();
                 pc.matchesBlank = true;
                 return pc;
             }
             pc.mode = 6;
             pc.textVal = rest;
-            pc.textLower = rest.ToLower();
+            pc.textLower = rest!.ToLower();
             pc.matchesBlank = false;
             return pc;
         }
@@ -613,7 +613,7 @@ internal class FormulaLookup {
             int m = this.mode;
             if (m == 0 || m == 1) { return false; }
             if (m == 8) { return true; }
-            if (m == 7) { return v.kind == FValKind.Text && v.text.Length == 0; }
+            if (m == 7) { return v.kind == FValKind.Text && v.text!.Length == 0; }
             if (m == 2) {
                 if (this.op == 1) { return !(v.kind == FValKind.Number && v.number == this.numVal); }
                 if (v.kind != FValKind.Number) { return false; }
@@ -638,7 +638,7 @@ internal class FormulaLookup {
             }
             if (m == 6) {
                 if (v.kind != FValKind.Text) { return false; }
-                int cmp = FormulaEval.StrCompareIgnoreCase(v.text, this.textVal);
+                int cmp = FormulaEval.StrCompareIgnoreCase(v.text!, this.textVal);
                 if (this.op == 2) { return cmp > 0; }
                 if (this.op == 3) { return cmp < 0; }
                 if (this.op == 4) { return cmp >= 0; }
@@ -675,7 +675,7 @@ internal class FormulaLookup {
             if (m == 4) {
                 if (k != CellValueKind.Text) { return this.op == 1; }
                 string txt = cell.textId >= 0 ? sheet.strings.Get(cell.textId) : "";
-                bool eq = FormulaEval.StrEqualsIgnoreCase(txt, this.textVal);
+                bool eq = FormulaEval.StrEqualsIgnoreCase(txt, this.textVal!);
                 return this.op == 1 ? !eq : eq;
             }
             if (m == 5) {
@@ -898,73 +898,13 @@ internal class FormulaLookup {
                 for (int ri = lo; ri < sortedAll.Count; ri = ri + 1) {
                     int sr = sortedAll[ri];
                     if (sr > sr1) { break; }
-                    if (sr < 0 || sr >= Sheet.MaxRows) { continue; }
-                    Row? sumRow = sumSheet.GetRow(sr);
-                    if (sumRow == null || sumRow.CellCount == 0) { continue; }
-                    int r = sr - rowOff;
-                    Row? critRow = sameRow ? sumRow : critSheet.GetRow(r);
-                    for (int c = c0; c <= c1; c = c + 1) {
-                        Cell? cCell = null;
-                        if (critRow != null) {
-                            Cell tmpC;
-                            if (critRow.TryGetCell(c, out tmpC)) {
-                                if (tmpC.HasFormula || (critSpill && critSheet.IsSpillChild(r, c))) {
-                                    ensure(critSid, critSheet, r, c);
-                                    if (critRow.TryGetCell(c, out tmpC)) { cCell = tmpC; }
-                                } else {
-                                    cCell = tmpC;
-                                }
-                            }
-                        }
-                        if (!pc.MatchesCell(critSheet, cCell)) { continue; }
-                        int sc = c + colOff;
-                        if (sc < 0 || sc >= Sheet.MaxCols) { continue; }
-                        Cell sCell;
-                        if (!sumRow.TryGetCell(sc, out sCell)) { continue; }
-                        if (sCell.HasFormula || (sumSpill && sumSheet.IsSpillChild(sr, sc))) {
-                            ensure(sumSid, sumSheet, sr, sc);
-                            if (!sumRow.TryGetCell(sc, out sCell)) { continue; }
-                        }
-                        if (sCell.kind == CellValueKind.Error) { return FormulaValue.Er(sCell.err, ""); }
-                        if (sCell.kind != CellValueKind.Number) { continue; }
-                        sum = sum + sCell.number;
-                        count = count + 1;
-                    }
+                    FormulaValue? rErr = FormulaLookup.CondAggregateFastRow(critSid, critSheet, sumSid, sumSheet, sr - rowOff, sr, c0, c1, colOff, sameRow, critSpill, sumSpill, ensure, pc, ref sum, ref count);
+                    if (rErr != null) { return rErr; }
                 }
             } else {
                 for (int r = r0; r <= r1; r = r + 1) {
-                    int sr = r + rowOff;
-                    if (sr < 0 || sr >= Sheet.MaxRows) { continue; }
-                    Row? sumRow = sumSheet.GetRow(sr);
-                    if (sumRow == null || sumRow.CellCount == 0) { continue; }
-                    Row? critRow = sameRow ? sumRow : critSheet.GetRow(r);
-                    for (int c = c0; c <= c1; c = c + 1) {
-                        Cell? cCell = null;
-                        if (critRow != null) {
-                            Cell tmpC;
-                            if (critRow.TryGetCell(c, out tmpC)) {
-                                if (tmpC.HasFormula || (critSpill && critSheet.IsSpillChild(r, c))) {
-                                    ensure(critSid, critSheet, r, c);
-                                    if (critRow.TryGetCell(c, out tmpC)) { cCell = tmpC; }
-                                } else {
-                                    cCell = tmpC;
-                                }
-                            }
-                        }
-                        if (!pc.MatchesCell(critSheet, cCell)) { continue; }
-                        int sc = c + colOff;
-                        if (sc < 0 || sc >= Sheet.MaxCols) { continue; }
-                        Cell sCell;
-                        if (!sumRow.TryGetCell(sc, out sCell)) { continue; }
-                        if (sCell.HasFormula || (sumSpill && sumSheet.IsSpillChild(sr, sc))) {
-                            ensure(sumSid, sumSheet, sr, sc);
-                            if (!sumRow.TryGetCell(sc, out sCell)) { continue; }
-                        }
-                        if (sCell.kind == CellValueKind.Error) { return FormulaValue.Er(sCell.err, ""); }
-                        if (sCell.kind != CellValueKind.Number) { continue; }
-                        sum = sum + sCell.number;
-                        count = count + 1;
-                    }
+                    FormulaValue? rErr = FormulaLookup.CondAggregateFastRow(critSid, critSheet, sumSid, sumSheet, r, r + rowOff, c0, c1, colOff, sameRow, critSpill, sumSpill, ensure, pc, ref sum, ref count);
+                    if (rErr != null) { return rErr; }
                 }
             }
         } else if (sparseRows) {
@@ -973,38 +913,15 @@ internal class FormulaLookup {
             List<int> sumRows = FormulaEval.SortedPresentRowsCached(sumSheet, sr0, sr1, ctx);
             for (int ri = 0; ri < sumRows.Count; ri = ri + 1) {
                 int sr = sumRows[ri];
-                if (sr < 0 || sr >= Sheet.MaxRows) { continue; }
                 int r = a[0].range.minRow + (sr - sumRange.range.minRow);
-                for (int c = c0; c <= c1; c = c + 1) {
-                    FormulaValue cell = ctx.readCell(a[0].rangeSheetId, r, c);
-                    if (cell == null) { cell = FormulaValue.Blank(); }
-                    if (!pc.MatchesValue(cell)) { continue; }
-                    int sc = sumRange.range.minCol + (c - a[0].range.minCol);
-                    if (sc < 0 || sc >= Sheet.MaxCols) { continue; }
-                    FormulaValue sv = ctx.readCell(sumRange.rangeSheetId, sr, sc);
-                    if (sv != null && sv.kind == FValKind.Error) { return sv; }
-                    if (sv == null || sv.kind != FValKind.Number) { continue; }
-                    sum = sum + sv.number;
-                    count = count + 1;
-                }
+                FormulaValue? rErr = FormulaLookup.CondAggregateSlowRow(a[0], sumRange, r, sr, c0, c1, ctx, pc, ref sum, ref count);
+                if (rErr != null) { return rErr; }
             }
         } else {
             for (int r = r0; r <= r1; r = r + 1) {
-                for (int c = c0; c <= c1; c = c + 1) {
-                    FormulaValue cell = ctx.readCell(a[0].rangeSheetId, r, c);
-                    if (cell == null) { cell = FormulaValue.Blank(); }
-                    if (!pc.MatchesValue(cell)) { continue; }
-                    int dr = r - a[0].range.minRow;
-                    int dc = c - a[0].range.minCol;
-                    int sr = sumRange.range.minRow + dr;
-                    int sc = sumRange.range.minCol + dc;
-                    if (sr < 0 || sr >= Sheet.MaxRows || sc < 0 || sc >= Sheet.MaxCols) { continue; }
-                    FormulaValue sv = ctx.readCell(sumRange.rangeSheetId, sr, sc);
-                    if (sv != null && sv.kind == FValKind.Error) { return sv; }
-                    if (sv == null || sv.kind != FValKind.Number) { continue; }
-                    sum = sum + sv.number;
-                    count = count + 1;
-                }
+                int sr = sumRange.range.minRow + (r - a[0].range.minRow);
+                FormulaValue? rErr = FormulaLookup.CondAggregateSlowRow(a[0], sumRange, r, sr, c0, c1, ctx, pc, ref sum, ref count);
+                if (rErr != null) { return rErr; }
             }
         }
         if (avg) {
@@ -1014,6 +931,61 @@ internal class FormulaLookup {
         return FormulaValue.Num(sum);
     }
 
+
+    private static FormulaValue? CondAggregateFastRow(int critSid, Sheet critSheet, int sumSid, Sheet sumSheet,
+        int r, int sr, int c0, int c1, int colOff, bool sameRow, bool critSpill, bool sumSpill,
+        FormulaEval.CellComputer ensure, ParsedCriteria pc, ref double sum, ref long count) {
+        if (sr < 0 || sr >= Sheet.MaxRows) { return null; }
+        Row? sumRow = sumSheet.GetRow(sr);
+        if (sumRow == null || sumRow.CellCount == 0) { return null; }
+        Row? critRow = sameRow ? sumRow : critSheet.GetRow(r);
+        for (int c = c0; c <= c1; c = c + 1) {
+            Cell? cCell = null;
+            if (critRow != null) {
+                Cell tmpC;
+                if (critRow.TryGetCell(c, out tmpC)) {
+                    if (tmpC.HasFormula || (critSpill && critSheet.IsSpillChild(r, c))) {
+                        ensure(critSid, critSheet, r, c);
+                        if (critRow.TryGetCell(c, out tmpC)) { cCell = tmpC; }
+                    } else {
+                        cCell = tmpC;
+                    }
+                }
+            }
+            if (!pc.MatchesCell(critSheet, cCell)) { continue; }
+            int sc = c + colOff;
+            if (sc < 0 || sc >= Sheet.MaxCols) { continue; }
+            Cell sCell;
+            if (!sumRow.TryGetCell(sc, out sCell)) { continue; }
+            if (sCell.HasFormula || (sumSpill && sumSheet.IsSpillChild(sr, sc))) {
+                ensure(sumSid, sumSheet, sr, sc);
+                if (!sumRow.TryGetCell(sc, out sCell)) { continue; }
+            }
+            if (sCell.kind == CellValueKind.Error) { return FormulaValue.Er(sCell.err, ""); }
+            if (sCell.kind != CellValueKind.Number) { continue; }
+            sum = sum + sCell.number;
+            count = count + 1;
+        }
+        return null;
+    }
+
+    private static FormulaValue? CondAggregateSlowRow(FormulaValue critRange, FormulaValue sumRange,
+        int r, int sr, int c0, int c1, FormulaEval.Ctx ctx, ParsedCriteria pc, ref double sum, ref long count) {
+        if (sr < 0 || sr >= Sheet.MaxRows) { return null; }
+        for (int c = c0; c <= c1; c = c + 1) {
+            FormulaValue cell = ctx.readCell(critRange.rangeSheetId, r, c);
+            if (cell == null) { cell = FormulaValue.Blank(); }
+            if (!pc.MatchesValue(cell)) { continue; }
+            int sc = sumRange.range.minCol + (c - critRange.range.minCol);
+            if (sc < 0 || sc >= Sheet.MaxCols) { continue; }
+            FormulaValue sv = ctx.readCell(sumRange.rangeSheetId, sr, sc);
+            if (sv != null && sv.kind == FValKind.Error) { return sv; }
+            if (sv == null || sv.kind != FValKind.Number) { continue; }
+            sum = sum + sv.number;
+            count = count + 1;
+        }
+        return null;
+    }
 
     // int 版 min/max（Math.Min/Max 是 double 语义，混 int 要显式收敛）。
     public static int Imax(int a, int b) {
@@ -1026,88 +998,15 @@ internal class FormulaLookup {
 
     // ---- criteria 匹配 ----
 
-    // 单格值是否命中条件。
+    // 单格值是否命中条件（复用 ParsedCriteria 单一解析与匹配口径）。
     public static bool MatchCriteria(FormulaValue v, FormulaValue crit) {
-        if (crit == null) { return v == null || v.kind == FValKind.Blank; }
-        if (crit.kind == FValKind.Number || crit.kind == FValKind.Bool) {
-            if (v == null || v.kind == FValKind.Blank) { return false; }
-            int cmp = 0;
-            FormulaValue? err = FormulaLookup.CompareValues(crit, v, out cmp);
-            if (err != null) { return false; }
-            return cmp == 0;
-        }
-        if (crit.kind == FValKind.Blank) { return v == null || v.kind == FValKind.Blank; }
-        if (crit.kind == FValKind.Error) { return false; }
-        // 文本条件：运算符前缀 + 值。
-        string text = crit.text;
-        string op = "=";
-        string rest = text;
-        bool explicitEq = false;
-        if (text.Length >= 2 && (text.StartsWith(">=") || text.StartsWith("<=") || text.StartsWith("<>"))) {
-            op = text.Substring(0, 2);
-            rest = text.Substring(2);
-        } else if (text.Length >= 1 && (text[0] == 62 || text[0] == 60 || text[0] == 61)) {   // > < =
-            op = text[0] == 62 ? ">" : (text[0] == 60 ? "<" : "=");
-            rest = text.Substring(1);
-            if (text[0] == 61) { explicitEq = true; }
-        }
-        // 值形态：数字 / TRUE/FALSE / 文本（可带通配）。
-        double num = 0.0;
-        bool isNum = NumText.TryParse(rest, out num);
-        bool isBoolText = false;
-        bool boolVal = false;
-        string up = rest.ToUpper();
-        if (up == "TRUE") { isBoolText = true; boolVal = true; }
-        if (up == "FALSE") { isBoolText = true; boolVal = false; }
-        if (op == "=") {
-            if (isNum) {
-                return v != null && v.kind == FValKind.Number && v.number == num;
-            }
-            if (isBoolText) {
-                return v != null && v.kind == FValKind.Bool && v.flag == boolVal;
-            }
-            // 文本相等（裸空串 "" 匹配 Blank 与公式空文本 ""；显式 "=" 仅匹配 Blank）；"*?~"/通配。
-            if (rest.IndexOf("*") >= 0 || rest.IndexOf("?") >= 0 || rest.IndexOf("~") >= 0) {
-                return v != null && v.kind == FValKind.Text && FormulaLookup.WildcardMatch(v.text.ToLower(), rest.ToLower());
-            }
-            if (rest.Length == 0) {
-                if (explicitEq) { return v == null || v.kind == FValKind.Blank; }
-                return v == null || v.kind == FValKind.Blank || (v.kind == FValKind.Text && v.text.Length == 0);
-            }
-            return v != null && v.kind == FValKind.Text && v.text.ToLower() == rest.ToLower();
-        }
-        if (op == "<>") {
-            if (isNum) { return v != null && !(v.kind == FValKind.Number && v.number == num); }
-            if (isBoolText) { return v != null && !(v.kind == FValKind.Bool && v.flag == boolVal); }
-            if (rest.Length == 0) { return v != null && v.kind != FValKind.Blank; }
-            if (rest.IndexOf("*") >= 0 || rest.IndexOf("?") >= 0 || rest.IndexOf("~") >= 0) {
-                return v != null && !(v.kind == FValKind.Text && FormulaLookup.WildcardMatch(v.text.ToLower(), rest.ToLower()));
-            }
-            return v != null && !(v.kind == FValKind.Text && v.text.ToLower() == rest.ToLower());
-        }
-        // 数值/文本序比较。
-        if (v == null || v.kind == FValKind.Blank) { return false; }
-        if (isNum) {
-            if (v.kind != FValKind.Number) { return false; }
-            if (op == ">") { return v.number > num; }
-            if (op == "<") { return v.number < num; }
-            if (op == ">=") { return v.number >= num; }
-            if (op == "<=") { return v.number <= num; }
-            return false;
-        }
-        if (v.kind != FValKind.Text) { return false; }
-        int cmp2 = FormulaEval.StrCompare(v.text.ToLower(), rest.ToLower());
-        if (op == ">") { return cmp2 > 0; }
-        if (op == "<") { return cmp2 < 0; }
-        if (op == ">=") { return cmp2 >= 0; }
-        if (op == "<=") { return cmp2 <= 0; }
-        return false;
+        return ParsedCriteria.Parse(crit).MatchesValue(v);
     }
 
     private static bool ExactCellMatch(FormulaValue lookup, FormulaValue cell, out FormulaValue? err) {
         err = null;
-        if (lookup.kind == FValKind.Text && (lookup.text.IndexOf("*") >= 0 || lookup.text.IndexOf("?") >= 0 || lookup.text.IndexOf("~") >= 0)) {
-            return cell.kind == FValKind.Text && FormulaLookup.WildcardMatch(cell.text.ToLower(), lookup.text.ToLower());
+        if (lookup.kind == FValKind.Text && (lookup.text!.IndexOf("*") >= 0 || lookup.text!.IndexOf("?") >= 0 || lookup.text!.IndexOf("~") >= 0)) {
+            return cell.kind == FValKind.Text && FormulaLookup.WildcardMatch(cell.text!.ToLower(), lookup.text!.ToLower());
         }
         int cmp = 0;
         err = FormulaLookup.CompareValues(lookup, cell, out cmp);
@@ -1319,7 +1218,7 @@ internal class FormulaLookup {
         if (matchMode == 2) {
             FormulaValue lt = FormulaEval.ToText(lookup);
             if (lt.kind == FValKind.Error) { return lt; }
-            lookupPat = lt.text.ToLower();
+            lookupPat = lt.text!.ToLower();
         }
         for (int idx = start; idx != end; idx = idx + step) {
             FormulaValue cell = singleCol
@@ -1329,7 +1228,7 @@ internal class FormulaLookup {
             if (cell.kind == FValKind.Error) { continue; }
             if (cell.kind == FValKind.Blank && lookup.kind != FValKind.Blank) { continue; }
             if (matchMode == 2) {
-                if (cell.kind == FValKind.Text && FormulaLookup.WildcardMatch(cell.text.ToLower(), lookupPat)) {
+                if (cell.kind == FValKind.Text && FormulaLookup.WildcardMatch(cell.text!.ToLower(), lookupPat)) {
                     hitIdx = idx;
                     return null;
                 }

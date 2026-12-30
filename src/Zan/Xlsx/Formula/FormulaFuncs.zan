@@ -237,7 +237,7 @@ public class FormulaFuncs {
             else if (v.kind == FValKind.Bool) { n = v.flag ? 1.0 : 0.0; }
             else {
                 // 直接文本参数：数字模式要可解析（失败 #VALUE!）。
-                if (!NumText.TryParse(v.text, out n)) {
+                if (!NumText.TryParse(v.text!, out n)) {
                     if (mode == FormulaFuncs.AggCount) { continue; }
                     return FormulaValue.Er(CellError.Value, "文本 '" + v.text + "' 不是数字");
                 }
@@ -759,7 +759,7 @@ public class FormulaFuncs {
     private static FormulaValue FnTrim(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         FormulaValue t = FormulaEval.ToText(Scalar(a, 0, ctx));
         if (t.kind == FValKind.Error) { return t; }
-        List<string> parts = t.text.Split(" ");
+        List<string> parts = t.text!.Split(" ");
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < parts.Count; i = i + 1) {
             if (parts[i].Length == 0) { continue; }
@@ -772,13 +772,13 @@ public class FormulaFuncs {
     private static FormulaValue FnUpper(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         FormulaValue t = FormulaEval.ToText(Scalar(a, 0, ctx));
         if (t.kind == FValKind.Error) { return t; }
-        return FormulaValue.Txt(t.text.ToUpper());
+        return FormulaValue.Txt(t.text!.ToUpper());
     }
 
     private static FormulaValue FnLower(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         FormulaValue t = FormulaEval.ToText(Scalar(a, 0, ctx));
         if (t.kind == FValKind.Error) { return t; }
-        return FormulaValue.Txt(t.text.ToLower());
+        return FormulaValue.Txt(t.text!.ToLower());
     }
 
     private static FormulaValue FnConcat(List<FormulaValue> a, FormulaEval.Ctx ctx) {
@@ -791,7 +791,7 @@ public class FormulaFuncs {
             if (v.kind == FValKind.Range) { return FormulaValue.Er(CellError.Value, "CONCATENATE 不接受区域"); }
             FormulaValue t = FormulaEval.ToText(v);
             if (t.kind == FValKind.Error) { return t; }
-            if (t.text.Length == 0) { continue; }
+            if (t.text!.Length == 0) { continue; }
             int addCp = Encoding.CodePointCount(t.text);
             if (totalCp + addCp > 32767) { return FormulaValue.Er(CellError.Value, "结果超长"); }
             totalCp = totalCp + addCp;
@@ -903,12 +903,12 @@ public class FormulaFuncs {
     // ---- 码点文本切片（UTF-8 字节串上按码点操作） ----
 
     // 前缀第 n 个码点之前的字节长度。
-    public static int ByteOffsetOfCodePoint(string s, int n) {
+    public static int ByteOffsetOfCodePoint(string? s, int n) {
         if (n <= 0) { return 0; }
         int byteIdx = 0;
         int[] cp = new int[1];
         int count = 0;
-        while (byteIdx < s.Length && count < n) {
+        while (byteIdx < s!.Length && count < n) {
             int used = Encoding.DecodeCodePoint(s, byteIdx, cp);
             if (used <= 0) { break; }
             byteIdx = byteIdx + used;
@@ -917,22 +917,22 @@ public class FormulaFuncs {
         return byteIdx;
     }
 
-    public static string TextLeft(string s, int n) {
+    public static string TextLeft(string? s, int n) {
         int cut = FormulaFuncs.ByteOffsetOfCodePoint(s, n);
-        return s.Substring(0, cut);
+        return s!.Substring(0, cut);
     }
 
-    public static string TextRight(string s, int n) {
+    public static string TextRight(string? s, int n) {
         int total = Encoding.CodePointCount(s);
-        if (n >= total) { return s; }
+        if (n >= total) { return s!; }
         int skip = FormulaFuncs.ByteOffsetOfCodePoint(s, total - n);
-        return s.Substring(skip);
+        return s!.Substring(skip);
     }
 
-    public static string TextMid(string s, int start1, int n) {
+    public static string TextMid(string? s, int start1, int n) {
         int begin = FormulaFuncs.ByteOffsetOfCodePoint(s, start1 - 1);
-        if (begin >= s.Length) { return ""; }
-        string rest = s.Substring(begin);
+        if (begin >= s!.Length) { return ""; }
+        string rest = s!.Substring(begin);
         int cut = FormulaFuncs.ByteOffsetOfCodePoint(rest, n);
         return rest.Substring(0, cut);
     }

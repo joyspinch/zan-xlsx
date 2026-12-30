@@ -215,7 +215,7 @@ public class FormulaEval {
             // Wave 50：优先查 LET/LAMBDA 词法作用域局部变量（遮蔽工作簿同名定义，同时支持 SUM(row) 等范围参数传递）。
             if (ctx != null && ctx.localScopes != null && ctx.localScopes.Count > 0 && (node.sheetName == null || node.sheetName == "") && node.text != null) {
                 FormulaValue? localV = null;
-                if (ctx.LookupLocal(node.text.ToUpper(), out localV)) {
+                if (ctx.LookupLocal(node.text!.ToUpper(), out localV)) {
                     if (localV == null) { return FormulaValue.Blank(); }
                     if (node.isSpillRef && localV.kind == FValKind.Range && localV.range.IsSingleCell()) {
                         return FormulaEval.ReadSpillRangeByCoord(ctx, localV.rangeSheetId, localV.range.minRow, localV.range.minCol);
@@ -480,7 +480,7 @@ public class FormulaEval {
                 ok = false;
                 break;
             }
-            string key = nameNode.text.ToUpper();
+            string key = nameNode.text!.ToUpper();
             FormulaValue val = FormulaEval.Eval(args[i * 2 + 1], ctx);
             if (val == null) { val = FormulaValue.Er(CellError.Calc, "LET 绑定求值失败"); }
             frame[key] = val;
@@ -506,7 +506,7 @@ public class FormulaEval {
             if (pn == null || pn.kind != FNodeKind.NameRef || pn.text == null || pn.text == "") {
                 return FormulaValue.Er(CellError.Value, "LAMBDA 形参名非法");
             }
-            string k = pn.text.ToUpper();
+            string k = pn.text!.ToUpper();
             if (seen.ContainsKey(k)) {
                 return FormulaValue.Er(CellError.Value, "LAMBDA 存在重复形参名：" + pn.text);
             }
@@ -599,7 +599,7 @@ public class FormulaEval {
         if (doc == null || node == null) { return FormulaValue.Er(CellError.Ref, "无效结构化引用"); }
         Sheet sh;
         TableDef tb;
-        if (node.text != null && node.text.Length > 0) {
+        if (node.text != null && node.text!.Length > 0) {
             TableDef? foundTb = doc.FindTableByName(node.text, out sh);
             if (foundTb == null || sh == null) {
                 return FormulaValue.Er(CellError.Name, "未找到表格 '" + node.text + "'");
@@ -711,7 +711,7 @@ public class FormulaEval {
         evalSheetId = curSheetId;
         pushKey = "";
         subAst = null;
-        if (doc == null || node == null || node.text == null || node.text.Length == 0) {
+        if (doc == null || node == null || node.text == null || node.text!.Length == 0) {
             return FormulaValue.Er(CellError.Name, "未定义的名称");
         }
         int lookupSheetId = curSheetId;
@@ -776,7 +776,7 @@ public class FormulaEval {
             // Wave 50：优先查 LET/LAMBDA 词法作用域局部变量（遮蔽工作簿同名定义，同时支持 SUM(row) 等范围参数传递）。
             if (ctx != null && ctx.localScopes != null && ctx.localScopes.Count > 0 && (node.sheetName == null || node.sheetName == "") && node.text != null) {
                 FormulaValue? localV = null;
-                if (ctx.LookupLocal(node.text.ToUpper(), out localV)) {
+                if (ctx.LookupLocal(node.text!.ToUpper(), out localV)) {
                     if (localV == null) { return FormulaValue.Blank(); }
                     if (node.isSpillRef && localV.kind == FValKind.Range && localV.range.IsSingleCell()) {
                         return FormulaEval.ReadSpillRangeByCoord(ctx, localV.rangeSheetId, localV.range.minRow, localV.range.minCol);
@@ -886,8 +886,8 @@ public class FormulaEval {
             if (ta.kind == FValKind.Error) { return ta; }
             FormulaValue tb = FormulaEval.ToText(bv);
             if (tb.kind == FValKind.Error) { return tb; }
-            int cpa = ta.text.Length > 0 ? Encoding.CodePointCount(ta.text) : 0;
-            int cpb = tb.text.Length > 0 ? Encoding.CodePointCount(tb.text) : 0;
+            int cpa = ta.text!.Length > 0 ? Encoding.CodePointCount(ta.text) : 0;
+            int cpb = tb.text!.Length > 0 ? Encoding.CodePointCount(tb.text) : 0;
             if (cpa + cpb > 32767) { return FormulaValue.Er(CellError.Value, "文本拼接结果超长"); }
             return FormulaValue.Txt(ta.text + tb.text);
         }
@@ -1417,15 +1417,15 @@ public class FormulaEval {
     }
 
     // 零分配 ASCII 不区分大小写序比较（遇非 ASCII 回退完整 ToLower）。
-    public static int StrCompareIgnoreCase(string a, string b) {
-        int la = a.Length;
-        int lb = b.Length;
+    public static int StrCompareIgnoreCase(string? a, string? b) {
+        int la = a!.Length;
+        int lb = b!.Length;
         int n = la < lb ? la : lb;
         for (int i = 0; i < n; i = i + 1) {
             int ca = (int)a[i];
             int cb = (int)b[i];
             if ((ca | cb) >= 128) {
-                return FormulaEval.StrCompare(a.ToLower(), b.ToLower());
+                return FormulaEval.StrCompare(a!.ToLower(), b!.ToLower());
             }
             if (ca >= 65 && ca <= 90) { ca = ca + 32; }
             if (cb >= 65 && cb <= 90) { cb = cb + 32; }
@@ -1437,15 +1437,15 @@ public class FormulaEval {
     }
 
     // 零分配 ASCII 不区分大小写相等判断（遇非 ASCII 回退完整 ToLower）。
-    public static bool StrEqualsIgnoreCase(string a, string b) {
-        int la = a.Length;
-        int lb = b.Length;
+    public static bool StrEqualsIgnoreCase(string? a, string? b) {
+        int la = a!.Length;
+        int lb = b!.Length;
         int n = la < lb ? la : lb;
         for (int i = 0; i < n; i = i + 1) {
             int ca = (int)a[i];
             int cb = (int)b[i];
             if ((ca | cb) >= 128) {
-                return a.ToLower() == b.ToLower();
+                return a!.ToLower() == b!.ToLower();
             }
             if (ca >= 65 && ca <= 90) { ca = ca + 32; }
             if (cb >= 65 && cb <= 90) { cb = cb + 32; }
@@ -1507,8 +1507,8 @@ public class FormulaEval {
                 return null;
             }
             if (b.kind == FValKind.Text) {
-                string tb0 = b.text != null ? b.text : "";
-                cmp = tb0.Length == 0 ? 0 : (0 - 1);
+                string? tb0 = b.text != null ? b.text : "";
+                cmp = tb0!.Length == 0 ? 0 : (0 - 1);
                 return null;
             }
             if (b.kind == FValKind.Bool) {
@@ -1524,8 +1524,8 @@ public class FormulaEval {
                 return null;
             }
             if (a.kind == FValKind.Text) {
-                string ta0 = a.text != null ? a.text : "";
-                cmp = ta0.Length == 0 ? 0 : 1;
+                string? ta0 = a.text != null ? a.text : "";
+                cmp = ta0!.Length == 0 ? 0 : 1;
                 return null;
             }
             if (a.kind == FValKind.Bool) {
@@ -1546,8 +1546,8 @@ public class FormulaEval {
                 cmp = ax < bx ? 0 - 1 : (ax > bx ? 1 : 0);
                 return null;
             }
-            string ta = a.kind == FValKind.Text && a.text != null ? a.text : "";
-            string tb = b.kind == FValKind.Text && b.text != null ? b.text : "";
+            string? ta = a.kind == FValKind.Text && a.text != null ? a.text : "";
+            string? tb = b.kind == FValKind.Text && b.text != null ? b.text : "";
             cmp = FormulaEval.StrCompareIgnoreCase(ta, tb);
             return null;
         }
