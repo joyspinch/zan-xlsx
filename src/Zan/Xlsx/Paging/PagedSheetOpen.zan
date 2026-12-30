@@ -1,6 +1,5 @@
 using System;
 using System.Threading;
-using Zan.Office.Core;
 
 namespace Zan.Xlsx.Paging;
 
@@ -15,11 +14,11 @@ public class PagedSheetOpen : IDisposable {
     private AtomicInt last = new AtomicInt(0);
     private AtomicInt bytes = new AtomicInt(0);
     private string error = "";
-    private PagedSheet result;
-    private Semaphore waiter;
+    private PagedSheet? result;
+    private Semaphore? waiter;
 
-    private PagedSheetPreview preview;
-    private Stopwatch previewClock;
+    private PagedSheetPreview? preview;
+    private Stopwatch? previewClock;
     private double nextPreview;
 
     internal PagedSheetOpen(string path, int sheetIndex, bool previews) {
@@ -57,7 +56,7 @@ public class PagedSheetOpen : IDisposable {
 
     private void CompleteLocked() {
         this.done.Store(1);
-        if (this.waiter != null) { this.waiter.Release(); }
+        if (this.waiter != null) { this.waiter!.Release(); }
     }
 
     private bool Report(int row, long size) {
@@ -68,7 +67,7 @@ public class PagedSheetOpen : IDisposable {
 
     // 只由建表线程调用。首批立即发布，此后限频，上一份未接走时不刷盘也不排队。
     internal void OfferPreview(PagedSheet sheet) {
-        double now = this.previewClock.ElapsedMilliseconds();
+        double now = this.previewClock!.ElapsedMilliseconds();
         if (now < this.nextPreview) { return; }
         lock (this) { if (this.preview != null || this.Cancelled) { return; } }
         PagedSheetPreview next = new PagedSheetPreview(sheet.OpenReader());
@@ -77,8 +76,8 @@ public class PagedSheetOpen : IDisposable {
     }
 
     // 接收方独占，换页、取消或完成后自行释放。尚未取走的预览由工作线程回收。
-    public PagedSheetPreview TakePreview() {
-        PagedSheetPreview next = null;
+    public PagedSheetPreview? TakePreview() {
+        PagedSheetPreview? next = null;
         lock (this) {
             if (!this.Cancelled) {
                 next = this.preview;
@@ -89,7 +88,7 @@ public class PagedSheetOpen : IDisposable {
     }
 
     private void Run() {
-        PagedSheet built = null;
+        PagedSheet? built = null;
         string failure = "";
         try {
             if (!this.Cancelled) {
@@ -98,7 +97,7 @@ public class PagedSheetOpen : IDisposable {
         } catch (Exception ex) {
             failure = ex.Message == "" ? "XLSX: cannot open sheet" : ex.Message;
         }
-        PagedSheetPreview unused = null;
+        PagedSheetPreview? unused = null;
         lock (this) {
             unused = this.preview;
             this.preview = null;
@@ -117,8 +116,8 @@ public class PagedSheetOpen : IDisposable {
     }
 
     // 仅一次成功交接。此后调用方独占快照，必须 Dispose。
-    public PagedSheet Take() {
-        PagedSheet data = null;
+    public PagedSheet? Take() {
+        PagedSheet? data = null;
         lock (this) {
             data = this.result;
             this.result = null;
@@ -127,7 +126,7 @@ public class PagedSheetOpen : IDisposable {
     }
 
     public void Cancel() {
-        PagedSheet discard = null;
+        PagedSheet? discard = null;
         lock (this) {
             if (!this.Completed || this.result != null) {
                 this.stop.Store(1);

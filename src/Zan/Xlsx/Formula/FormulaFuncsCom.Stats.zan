@@ -842,7 +842,7 @@ internal static partial class FormulaFuncsCom {
         bool strict = fmt != 0.0;
         if (sv.kind == FValKind.Error) { return FormulaValue.Txt(CellErrorText.Display(sv.err)); }
         if (sv.kind == FValKind.Text) {
-            return FormulaValue.Txt(strict ? ("\"" + sv.text.Replace("\"", "\"\"") + "\"") : sv.text);
+            return FormulaValue.Txt(strict ? ("\"" + sv.text!.Replace("\"", "\"\"") + "\"") : sv.text);
         }
         return FormulaEval.ToText(sv);
     }
@@ -925,17 +925,17 @@ internal static partial class FormulaFuncsCom {
                 if (cv.kind == FValKind.Error) { piece = CellErrorText.Display(cv.err); }
                 else if (cv.kind == FValKind.Text) {
                     if (strict) {
-                        if (totalCp + cv.text.Length + 2 > 131072) { return FormulaValue.Er(CellError.Value, "ARRAYTOTEXT 结果超长"); }
-                        piece = "\"" + cv.text.Replace("\"", "\"\"") + "\"";
+                        if (totalCp + cv.text!.Length + 2 > 131072) { return FormulaValue.Er(CellError.Value, "ARRAYTOTEXT 结果超长"); }
+                        piece = "\"" + cv.text!.Replace("\"", "\"\"") + "\"";
                     } else {
-                        piece = cv.text;
+                        piece = cv.text!;
                     }
                 } else {
                     FormulaFuncsCom.AsText(cv, out piece);
                 }
-                int pCp = piece.Length > 0 ? Encoding.CodePointCount(piece) : 0;
+                int pCp = piece!.Length > 0 ? Encoding.CodePointCount(piece) : 0;
                 if (totalCp + pCp + (strict ? 1 : 0) > 32767) { return FormulaValue.Er(CellError.Value, "ARRAYTOTEXT 结果超长"); }
-                if (piece.Length > 0) { sb.Append(piece); }
+                if (piece!.Length > 0) { sb.Append(piece); }
                 totalCp = totalCp + pCp;
             }
         }
@@ -1035,8 +1035,8 @@ internal static partial class FormulaFuncsCom {
             return off;
         }
         if (wkArg.kind == FValKind.Text) {
-            string s = wkArg.text;
-            if (s.Length != 7) { err = FormulaValue.Er(CellError.Value, ""); return null; }
+            string? s = wkArg.text;
+            if (s!.Length != 7) { err = FormulaValue.Er(CellError.Value, ""); return null; }
             bool anyWork = false;
             for (int i = 0; i < 7; i = i + 1) {
                 int c = s[i] & 255;

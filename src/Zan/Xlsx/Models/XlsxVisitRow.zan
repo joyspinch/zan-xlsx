@@ -1,0 +1,4 @@
+
+namespace Zan.Xlsx;
+
+public delegate bool XlsxVisitRow(XlsxReadRow row);

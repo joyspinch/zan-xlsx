@@ -1,7 +1,6 @@
 using System;
 using System.Text;
 using Zan.Office.Core;
-using Zan.Office.Format;
 
 namespace Zan.Xlsx.Formula;
 
@@ -283,7 +282,7 @@ public partial class FormulaFuncsExt {
             if (v.kind == FValKind.Number) { outp.Add(v.number); continue; }
             if (v.kind == FValKind.Bool) { outp.Add(v.flag ? 1.0 : 0.0); continue; }
             double n = 0.0;
-            if (!NumText.TryParse(v.text, out n)) {
+            if (!NumText.TryParse(v.text!, out n)) {
                 return FormulaValue.Er(CellError.Value, "文本 '" + v.text + "' 不是数字");
             }
             outp.Add(n);
@@ -642,7 +641,7 @@ public partial class FormulaFuncsExt {
                         factor = 0.0;
                     } else {
                         double n = 0.0;
-                        if (!NumText.TryParse(v.text, out n)) {
+                        if (!NumText.TryParse(v.text!, out n)) {
                             return FormulaValue.Er(CellError.Value, "文本 '" + v.text + "' 不是数字");
                         }
                         factor = n;
@@ -879,80 +878,57 @@ public partial class FormulaFuncsExt {
             for (int pi = lo; pi < sortedAll.Count; pi = pi + 1) {
                 int pRow = sortedAll[pi];
                 if (pRow > ar1) { break; }
-                int dr = pRow - ar0;
-                for (int dc = 0; dc < cols; dc = dc + 1) {
-                    bool all = true;
-                    for (int k = 0; k < kCount; k = k + 1) {
-                        FormulaValue rk = critRanges[k];
-                        int rr = rk.range.minRow + dr;
-                        int cc = rk.range.minCol + dc;
-                        if (rr < 0 || rr >= Sheet.MaxRows || cc < 0 || cc >= Sheet.MaxCols) { all = false; break; }
-                        if (allSheetsOk && ensure != null) {
-                            Sheet? sh = sheets[k];
-                            if (sh == null) { all = false; break; }
-                            Row? rowObj = sh.GetRow(rr);
-                            Cell? cCell = null;
-                            if (rowObj != null) {
-                                Cell tmpC;
-                                if (rowObj.TryGetCell(cc, out tmpC)) {
-                                    if (tmpC.HasFormula || (sh.spillOwners != null && sh.spillOwners.Count > 0 && sh.IsSpillChild(rr, cc))) {
-                                        ensure(rk.rangeSheetId, sh, rr, cc);
-                                        if (rowObj.TryGetCell(cc, out tmpC)) { cCell = tmpC; }
-                                    } else {
-                                        cCell = tmpC;
-                                    }
-                                }
-                            }
-                            if (!parsed[k].MatchesCell(sh, cCell)) { all = false; break; }
-                        } else {
-                            FormulaValue cell = ctx.readCell(rk.rangeSheetId, rr, cc);
-                            if (cell == null) { cell = FormulaValue.Blank(); }
-                            if (!parsed[k].MatchesValue(cell)) { all = false; break; }
-                        }
-                    }
-                    if (all) {
-                        if (!visit(r0.rangeSheetId, r0.range.minRow + dr, r0.range.minCol + dc)) { return; }
-                    }
+                if (!FormulaFuncsExt.VisitHitRow(critRanges, parsed, sheets, allSheetsOk, ensure, ctx, r0, pRow - ar0, cols, kCount, visit)) {
+                    return;
                 }
             }
             return;
         }
         for (int dr = 0; dr < rows; dr = dr + 1) {
-            for (int dc = 0; dc < cols; dc = dc + 1) {
-                bool all = true;
-                for (int k = 0; k < kCount; k = k + 1) {
-                    FormulaValue rk = critRanges[k];
-                    int rr = rk.range.minRow + dr;
-                    int cc = rk.range.minCol + dc;
-                    if (rr < 0 || rr >= Sheet.MaxRows || cc < 0 || cc >= Sheet.MaxCols) { all = false; break; }
-                    if (allSheetsOk && ensure != null) {
-                        Sheet? sh = sheets[k];
-                        if (sh == null) { all = false; break; }
-                        Row? rowObj = sh.GetRow(rr);
-                        Cell? cCell = null;
-                        if (rowObj != null) {
-                            Cell tmpC;
-                            if (rowObj.TryGetCell(cc, out tmpC)) {
-                                if (tmpC.HasFormula || (sh.spillOwners != null && sh.spillOwners.Count > 0 && sh.IsSpillChild(rr, cc))) {
-                                    ensure(rk.rangeSheetId, sh, rr, cc);
-                                    if (rowObj.TryGetCell(cc, out tmpC)) { cCell = tmpC; }
-                                } else {
-                                    cCell = tmpC;
-                                }
-                            }
-                        }
-                        if (!parsed[k].MatchesCell(sh, cCell)) { all = false; break; }
-                    } else {
-                        FormulaValue cell = ctx.readCell(rk.rangeSheetId, rr, cc);
-                        if (cell == null) { cell = FormulaValue.Blank(); }
-                        if (!parsed[k].MatchesValue(cell)) { all = false; break; }
-                    }
-                }
-                if (all) {
-                    if (!visit(r0.rangeSheetId, r0.range.minRow + dr, r0.range.minCol + dc)) { return; }
-                }
+            if (!FormulaFuncsExt.VisitHitRow(critRanges, parsed, sheets, allSheetsOk, ensure, ctx, r0, dr, cols, kCount, visit)) {
+                return;
             }
         }
+    }
+
+    private static bool VisitHitRow(List<FormulaValue> critRanges, List<FormulaLookup.ParsedCriteria> parsed,
+                                    List<Sheet?> sheets, bool allSheetsOk, FormulaEval.CellComputer? ensure,
+                                    FormulaEval.Ctx ctx, FormulaValue r0, int dr, int cols, int kCount, HitVisitor visit) {
+        for (int dc = 0; dc < cols; dc = dc + 1) {
+            bool all = true;
+            for (int k = 0; k < kCount; k = k + 1) {
+                FormulaValue rk = critRanges[k];
+                int rr = rk.range.minRow + dr;
+                int cc = rk.range.minCol + dc;
+                if (rr < 0 || rr >= Sheet.MaxRows || cc < 0 || cc >= Sheet.MaxCols) { all = false; break; }
+                if (allSheetsOk && ensure != null) {
+                    Sheet? sh = sheets[k];
+                    if (sh == null) { all = false; break; }
+                    Row? rowObj = sh.GetRow(rr);
+                    Cell? cCell = null;
+                    if (rowObj != null) {
+                        Cell tmpC;
+                        if (rowObj.TryGetCell(cc, out tmpC)) {
+                            if (tmpC.HasFormula || (sh.spillOwners != null && sh.spillOwners.Count > 0 && sh.IsSpillChild(rr, cc))) {
+                                ensure(rk.rangeSheetId, sh, rr, cc);
+                                if (rowObj.TryGetCell(cc, out tmpC)) { cCell = tmpC; }
+                            } else {
+                                cCell = tmpC;
+                            }
+                        }
+                    }
+                    if (!parsed[k].MatchesCell(sh, cCell)) { all = false; break; }
+                } else {
+                    FormulaValue cell = ctx.readCell(rk.rangeSheetId, rr, cc);
+                    if (cell == null) { cell = FormulaValue.Blank(); }
+                    if (!parsed[k].MatchesValue(cell)) { all = false; break; }
+                }
+            }
+            if (all && !visit(r0.rangeSheetId, r0.range.minRow + dr, r0.range.minCol + dc)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // COUNTBLANK：O(已用包络) 统计非空格，其余未分配格算术累加，避免全列百万次扫描。
@@ -1168,7 +1144,7 @@ public partial class FormulaFuncsExt {
             if (v.kind == FValKind.Number) { n2 = v.number; }
             else if (v.kind == FValKind.Bool) { n2 = v.flag ? 1.0 : 0.0; }
             else {
-                if (!NumText.TryParse(v.text, out n2)) { n2 = 0.0; }
+                if (!NumText.TryParse(v.text!, out n2)) { n2 = 0.0; }
             }
             if (!extSet) { ext = n2; extSet = true; }
             else if (isMax && n2 > ext) { ext = n2; }
@@ -1239,7 +1215,7 @@ public partial class FormulaFuncsExt {
         bool lastWasLetter = false;
         int i = 0;
         int[] cpBuf = new int[1];
-        while (i < t.text.Length) {
+        while (i < t.text!.Length) {
             int used = Encoding.DecodeCodePoint(t.text, i, cpBuf);
             if (used <= 0) { break; }
             int cp = cpBuf[0];
@@ -1249,7 +1225,7 @@ public partial class FormulaFuncsExt {
                 if (lastWasLetter) { sb.Append(one.ToLower()); } else { sb.Append(one.ToUpper()); }
                 lastWasLetter = true;
             } else {
-                sb.Append(t.text.Substring(i, used));
+                sb.Append(t.text!.Substring(i, used));
                 lastWasLetter = false;
             }
             i = i + used;
@@ -1260,7 +1236,7 @@ public partial class FormulaFuncsExt {
     // 流式文本拼接（CONCAT / TEXTJOIN 共用）：
     //   - ignoreEmpty=true 时对区域走稀疏遍历 RangeIteratePresent，避免 A:A 百万空白空转与列表分配；
     //   - 边遍历边计码点，超 32767 立即中止遍历返回 #VALUE!。
-    private static FormulaValue? StreamTextArg(FormulaValue v, StringBuilder sb, string delim, int delimCp,
+    private static FormulaValue? StreamTextArg(FormulaValue v, StringBuilder sb, string? delim, int delimCp,
                                               bool ignoreEmpty, int[] state, FormulaEval.Ctx ctx) {
         if (v == null) { return null; }
         if (v.kind == FValKind.Range || v.kind == FValKind.Array) {
@@ -1273,24 +1249,24 @@ public partial class FormulaFuncsExt {
                         errCell = FormulaValue.Er(CellError.Value, "结果超长");
                         return false;
                     }
-                    if (state[1] != 0 && delim.Length > 0) { sb.Append(delim); }
+                    if (state[1] != 0 && delim!.Length > 0) { sb.Append(delim); }
                     state[0] = state[0] + add0;
                     state[1] = 1;
                     return true;
                 }
                 if (cell.kind == FValKind.Error) { errCell = cell; return false; }
-                string p = "";
+                string? p = "";
                 if (cell.kind == FValKind.Number) { p = NumText.Encode(cell.number); }
                 else if (cell.kind == FValKind.Bool) { p = cell.flag ? "TRUE" : "FALSE"; }
                 else if (cell.kind == FValKind.Text) { p = cell.text != null ? cell.text : ""; }
-                if (ignoreEmpty && p.Length == 0) { return true; }
-                int addCp = (state[1] != 0 ? delimCp : 0) + (p.Length > 0 ? Encoding.CodePointCount(p) : 0);
+                if (ignoreEmpty && p!.Length == 0) { return true; }
+                int addCp = (state[1] != 0 ? delimCp : 0) + (p!.Length > 0 ? Encoding.CodePointCount(p) : 0);
                 if (state[0] + addCp > 32767) {
                     errCell = FormulaValue.Er(CellError.Value, "结果超长");
                     return false;
                 }
-                if (state[1] != 0 && delim.Length > 0) { sb.Append(delim); }
-                if (p.Length > 0) { sb.Append(p); }
+                if (state[1] != 0 && delim!.Length > 0) { sb.Append(delim); }
+                if (p!.Length > 0) { sb.Append(p); }
                 state[0] = state[0] + addCp;
                 state[1] = 1;
                 return true;
@@ -1303,15 +1279,15 @@ public partial class FormulaFuncsExt {
             return errCell;
         }
         if (v.kind == FValKind.Error) { return v; }
-        string sp = "";
+        string? sp = "";
         if (v.kind == FValKind.Number) { sp = NumText.Encode(v.number); }
         else if (v.kind == FValKind.Bool) { sp = v.flag ? "TRUE" : "FALSE"; }
         else if (v.kind == FValKind.Text) { sp = v.text != null ? v.text : ""; }
-        if (ignoreEmpty && sp.Length == 0) { return null; }
-        int addS = (state[1] != 0 ? delimCp : 0) + (sp.Length > 0 ? Encoding.CodePointCount(sp) : 0);
+        if (ignoreEmpty && sp!.Length == 0) { return null; }
+        int addS = (state[1] != 0 ? delimCp : 0) + (sp!.Length > 0 ? Encoding.CodePointCount(sp) : 0);
         if (state[0] + addS > 32767) { return FormulaValue.Er(CellError.Value, "结果超长"); }
-        if (state[1] != 0 && delim.Length > 0) { sb.Append(delim); }
-        if (sp.Length > 0) { sb.Append(sp); }
+        if (state[1] != 0 && delim!.Length > 0) { sb.Append(delim); }
+        if (sp!.Length > 0) { sb.Append(sp); }
         state[0] = state[0] + addS;
         state[1] = 1;
         return null;
@@ -1336,7 +1312,7 @@ public partial class FormulaFuncsExt {
         FormulaValue ignore = FormulaEval.ToBool(FormulaFuncsExt.Scalar(a, 1, ctx));
         if (ignore.kind == FValKind.Error) { return ignore; }
         StringBuilder sb = new StringBuilder();
-        int delimCp = delim.text.Length > 0 ? Encoding.CodePointCount(delim.text) : 0;
+        int delimCp = delim.text!.Length > 0 ? Encoding.CodePointCount(delim.text) : 0;
         int[] state = new int[] { 0, 0 };
         for (int i = 2; i < a.Count; i = i + 1) {
             FormulaValue? err = FormulaFuncsExt.StreamTextArg(a[i], sb, delim.text, delimCp, ignore.flag, state, ctx);
@@ -1355,11 +1331,11 @@ public partial class FormulaFuncsExt {
         if (ov.kind == FValKind.Error) { return ov; }
         FormulaValue nv = FormulaEval.ToText(FormulaFuncsExt.Scalar(a, 2, ctx));
         if (nv.kind == FValKind.Error) { return nv; }
-        string t = tv.text;
-        string old = ov.text;
-        string repl = nv.text;
-        if (old.Length == 0) { return FormulaValue.Txt(t); }
-        int replCp = repl.Length > 0 ? Encoding.CodePointCount(repl) : 0;
+        string? t = tv.text;
+        string? old = ov.text;
+        string? repl = nv.text;
+        if (old!.Length == 0) { return FormulaValue.Txt(t); }
+        int replCp = repl!.Length > 0 ? Encoding.CodePointCount(repl) : 0;
         if (a.Count > 3) {
             FormulaValue iv = FormulaFuncsExt.ArgNumber(a, 3, ctx);
             if (iv.kind == FValKind.Error) { return iv; }
@@ -1371,37 +1347,37 @@ public partial class FormulaFuncsExt {
             int seen = 0;
             int pos = 0 - 1;
             while (true) {
-                int hit = t.IndexOf(old, cursor);
+                int hit = t!.IndexOf(old, cursor);
                 if (hit < 0) { break; }
                 seen = seen + 1;
                 if (seen == instance) { pos = hit; break; }
-                cursor = hit + old.Length;
+                cursor = hit + old!.Length;
             }
             if (pos < 0) { return FormulaValue.Txt(t); }
             int newTotalCp = Encoding.CodePointCount(t) - Encoding.CodePointCount(old) + replCp;
             if (newTotalCp > 32767) { return FormulaValue.Er(CellError.Value, "结果超长"); }
-            string outp = t.Substring(0, pos) + repl + t.Substring(pos + old.Length);
+            string outp = t!.Substring(0, pos) + repl + t!.Substring(pos + old!.Length);
             return FormulaValue.Txt(outp);
         }
         StringBuilder sb = new StringBuilder();
         int cur = 0;
         int totalCp = 0;
         while (true) {
-            int hit = t.IndexOf(old, cur);
+            int hit = t!.IndexOf(old, cur);
             if (hit < 0) {
-                string tail = t.Substring(cur);
+                string tail = t!.Substring(cur);
                 int tailCp = tail.Length > 0 ? Encoding.CodePointCount(tail) : 0;
                 if (totalCp + tailCp > 32767) { return FormulaValue.Er(CellError.Value, "结果超长"); }
                 sb.Append(tail);
                 break;
             }
-            string seg = t.Substring(cur, hit - cur);
+            string seg = t!.Substring(cur, hit - cur);
             int segCp = seg.Length > 0 ? Encoding.CodePointCount(seg) : 0;
             if (totalCp + segCp + replCp > 32767) { return FormulaValue.Er(CellError.Value, "结果超长"); }
             totalCp = totalCp + segCp + replCp;
             if (seg.Length > 0) { sb.Append(seg); }
-            if (repl.Length > 0) { sb.Append(repl); }
-            cur = hit + old.Length;
+            if (repl!.Length > 0) { sb.Append(repl); }
+            cur = hit + old!.Length;
         }
         return FormulaValue.Txt(sb.ToString());
     }

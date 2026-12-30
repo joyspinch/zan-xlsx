@@ -1,4 +1,3 @@
-using System;
 using Zan.Office.Core;
 
 namespace Zan.Xlsx.Formula;
@@ -12,7 +11,7 @@ namespace Zan.Xlsx.Formula;
 public class FormulaValue {
     public FValKind kind;
     public double number;
-    public string text;
+    public string? text;
     public bool flag;
     public CellError err;
     // 区域引用（kind=Range 时有效；rangeSheetIds 非空时为 3D 跨表区域）。
@@ -54,7 +53,7 @@ public class FormulaValue {
         return v;
     }
 
-    public static FormulaValue Txt(string s) {
+    public static FormulaValue Txt(string? s) {
         FormulaValue v = new FormulaValue(FValKind.Text);
         v.text = s;
         return v;

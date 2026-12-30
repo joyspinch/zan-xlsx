@@ -185,7 +185,7 @@ internal static class FormulaDynamic {
         if (v.kind == FValKind.Number) { return "N:" + NumText.Encode(v.number); }
         if (v.kind == FValKind.Bool) { return v.flag ? "L:1" : "L:0"; }
         if (v.kind == FValKind.Error) { return "E:" + CellErrorText.Display(v.err); }
-        string t = v.text != null ? v.text.ToLower() : "";
+        string t = v.text != null ? v.text!.ToLower() : "";
         return "T:" + t;
     }
 
@@ -504,7 +504,7 @@ internal static class FormulaDynamic {
             if (iv.kind == FValKind.Error) { return iv; }
             FormulaValue tv = FormulaEval.ToText(iv);
             if (tv.kind == FValKind.Error) { return tv; }
-            if (tv.text != null && tv.text.Length > 0) {
+            if (tv.text != null && tv.text!.Length > 0) {
                 outDelims.Add(tv.text);
             }
         }
@@ -520,13 +520,13 @@ internal static class FormulaDynamic {
         return true;
     }
 
-    private static List<string> SplitByAny(string src, List<string> delims, bool ignoreEmpty, bool caseInsensitive) {
+    private static List<string> SplitByAny(string? src, List<string> delims, bool ignoreEmpty, bool caseInsensitive) {
         List<string> res = new List<string>();
         if (delims == null || delims.Count == 0) {
-            if (!ignoreEmpty || src.Length > 0) { res.Add(src); }
+            if (!ignoreEmpty || src!.Length > 0) { res.Add(src); }
             return res;
         }
-        string haystack = caseInsensitive ? src.ToLower() : src;
+        string haystack = caseInsensitive ? src!.ToLower() : src;
         List<string> needles = new List<string>();
         HashSet<string> seen = new HashSet<string>();
         for (int i = 0; i < delims.Count && needles.Count < 256; i = i + 1) {
@@ -536,12 +536,12 @@ internal static class FormulaDynamic {
             needles.Add(d);
         }
         if (needles.Count == 0) {
-            if (!ignoreEmpty || src.Length > 0) { res.Add(src); }
+            if (!ignoreEmpty || src!.Length > 0) { res.Add(src); }
             return res;
         }
         int start = 0;
         int pos = 0;
-        while (pos < src.Length) {
+        while (pos < src!.Length) {
             int hitLen = 0;
             for (int di = 0; di < needles.Count; di = di + 1) {
                 string nd = needles[di];
@@ -551,7 +551,7 @@ internal static class FormulaDynamic {
                 }
             }
             if (hitLen > 0) {
-                string part = src.Substring(start, pos - start);
+                string part = src!.Substring(start, pos - start);
                 if (!ignoreEmpty || part.Length > 0) { res.Add(part); }
                 pos = pos + hitLen;
                 start = pos;
@@ -559,7 +559,7 @@ internal static class FormulaDynamic {
                 pos = pos + 1;
             }
         }
-        string tail = src.Substring(start);
+        string tail = src!.Substring(start);
         if (!ignoreEmpty || tail.Length > 0) { res.Add(tail); }
         return res;
     }
@@ -568,7 +568,7 @@ internal static class FormulaDynamic {
         if (a.Count < 2 || a.Count > 6) { return FormulaValue.Er(CellError.Value, "TEXTSPLIT 需要 2..6 参数"); }
         FormulaValue tv = FormulaEval.ToText(FormulaDynamic.ScalarArg(a, 0, ctx));
         if (tv.kind == FValKind.Error) { return tv; }
-        string src = tv.text != null ? tv.text : "";
+        string? src = tv.text != null ? tv.text : "";
 
         List<string> colDelims = new List<string>();
         FormulaValue? cerr = FormulaDynamic.CollectDelimiters(a[1], ctx, colDelims);
@@ -751,7 +751,7 @@ internal static class FormulaDynamic {
         if (a.Count < 1 || a.Count > 2) { return FormulaValue.Er(CellError.Value, "INDIRECT 需要 1..2 参数"); }
         FormulaValue tv = FormulaEval.ToText(FormulaDynamic.ScalarArg(a, 0, ctx));
         if (tv.kind == FValKind.Error) { return tv; }
-        string refText = tv.text != null ? tv.text.Trim() : "";
+        string refText = tv.text != null ? tv.text!.Trim() : "";
         if (refText.Length == 0) { return FormulaValue.Er(CellError.Ref, "INDIRECT 引用串为空"); }
         bool a1Mode = true;
         FormulaValue? err = null;

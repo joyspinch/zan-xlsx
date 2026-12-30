@@ -1,0 +1,17 @@
+
+namespace Zan.Xlsx;
+
+// 原文件里一张建模表 → 部件来源（Load 时绑定 sheet.id）。
+public class XlsxSheetPart {
+    public int sheetId;
+    // 包内路径（如 "xl/worksheets/sheet1.xml"）；原文件无部件时为 ""。
+    public string partPath;
+    // 对应 rels 部件路径（可能不存在）。
+    public string relsPath;
+
+    public XlsxSheetPart(int sheetId, string partPath, string relsPath) {
+        this.sheetId = sheetId;
+        this.partPath = partPath;
+        this.relsPath = relsPath;
+    }
+}

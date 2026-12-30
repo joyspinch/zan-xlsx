@@ -41,9 +41,9 @@ public partial class FormulaFuncsExt {
         int numI = (int)FormulaFuncsExt.TruncTowardZero(nv.number);
         if (startI < 1 || numI < 0) { return FormulaValue.Er(CellError.Value, "REPLACE 参数越界"); }
         int total = Encoding.CodePointCount(tv.text);
-        string prefix = FormulaFuncs.TextLeft(tv.text, startI - 1);
+        string prefix = FormulaFuncs.TextLeft(tv.text!, startI - 1);
         string rest = "";
-        if (startI - 1 + numI < total) { rest = FormulaFuncs.TextMid(tv.text, startI + numI, total); }
+        if (startI - 1 + numI < total) { rest = FormulaFuncs.TextMid(tv.text!, startI + numI, total); }
         string outp = prefix + rv.text + rest;
         if (FormulaFuncsExt.TooLong(outp)) { return FormulaValue.Er(CellError.Value, "结果超长"); }
         return FormulaValue.Txt(outp);
@@ -64,11 +64,11 @@ public partial class FormulaFuncsExt {
         }
         int wTotal = Encoding.CodePointCount(withinV.text);
         if (start < 1 || start > (long)wTotal + 1L) { return FormulaValue.Er(CellError.Value, "FIND 起始位越界"); }
-        if (findV.text.Length == 0) { return FormulaValue.Num((double)start); }
+        if (findV.text!.Length == 0) { return FormulaValue.Num((double)start); }
         int byteStart = FormulaFuncs.ByteOffsetOfCodePoint(withinV.text, (int)(start - 1L));
-        int pos = withinV.text.IndexOf(findV.text, byteStart);
+        int pos = withinV.text!.IndexOf(findV.text, byteStart);
         if (pos < 0) { return FormulaValue.Er(CellError.Value, "FIND 未找到"); }
-        return FormulaValue.Num((double)(Encoding.CodePointCount(withinV.text.Substring(0, pos)) + 1));
+        return FormulaValue.Num((double)(Encoding.CodePointCount(withinV.text!.Substring(0, pos)) + 1));
     }
 
     // SEARCH(找, 在, [起=1])：大小写不敏感 + * ? 通配；未找到 #VALUE!。
@@ -84,8 +84,8 @@ public partial class FormulaFuncsExt {
             if (sv.kind == FValKind.Error) { return sv; }
             start = (long)FormulaFuncsExt.TruncTowardZero(sv.number);
         }
-        string hay = withinV.text.ToLower();
-        string needle = findV.text.ToLower();
+        string hay = withinV.text!.ToLower();
+        string needle = findV.text!.ToLower();
         int wTotal = Encoding.CodePointCount(hay);
         if (start < 1 || start > (long)wTotal + 1L) { return FormulaValue.Er(CellError.Value, "SEARCH 起始位越界"); }
         int bp = FormulaFuncs.ByteOffsetOfCodePoint(hay, (int)start - 1);
@@ -177,7 +177,7 @@ public partial class FormulaFuncsExt {
         if (v.kind == FValKind.Number) { return v; }
         if (v.kind == FValKind.Bool) { return FormulaValue.Er(CellError.Value, "VALUE 不接受布尔"); }
         if (v.kind == FValKind.Blank) { return FormulaValue.Er(CellError.Value, "VALUE 空文本"); }
-        string t = v.text.Trim();
+        string t = v.text!.Trim();
         if (t.Length == 0) { return FormulaValue.Er(CellError.Value, "VALUE 空文本"); }
         bool percent = false;
         if (t[t.Length - 1] == 37 && t.Length > 1) {
@@ -236,7 +236,7 @@ public partial class FormulaFuncsExt {
     private static FormulaValue FnCode(List<FormulaValue> a, FormulaEval.Ctx ctx) {
         FormulaValue t = FormulaEval.ToText(FormulaFuncsExt.Scalar(a, 0, ctx));
         if (t.kind == FValKind.Error) { return t; }
-        if (t.text.Length == 0) { return FormulaValue.Er(CellError.Value, "CODE 空文本"); }
+        if (t.text!.Length == 0) { return FormulaValue.Er(CellError.Value, "CODE 空文本"); }
         int[] cpBuf = new int[1];
         int used = Encoding.DecodeCodePoint(t.text, 0, cpBuf);
         if (used <= 0) { return FormulaValue.Er(CellError.Value, "CODE 无法解码"); }
@@ -478,7 +478,7 @@ public partial class FormulaFuncsExt {
         if (ev.kind == FValKind.Error) { return ev; }
         FormulaValue uv = FormulaEval.ToText(FormulaFuncsExt.Scalar(a, 2, ctx));
         if (uv.kind == FValKind.Error) { return uv; }
-        string unit = uv.text.Trim().ToUpper();
+        string unit = uv.text!.Trim().ToUpper();
         if (unit != "Y" && unit != "M" && unit != "D" && unit != "MD" && unit != "YM" && unit != "YD") {
             return FormulaValue.Er(CellError.Num, "DATEDIF 单位非法");
         }
@@ -541,7 +541,7 @@ public partial class FormulaFuncsExt {
         FormulaValue t = FormulaEval.ToText(v);
         if (t.kind == FValKind.Error) { return t; }
         double serial = 0.0;
-        if (!FormulaFuncsExt.TryParseDateText(t.text.Trim(), false, out serial)) {
+        if (!FormulaFuncsExt.TryParseDateText(t.text!.Trim(), false, out serial)) {
             return FormulaValue.Er(CellError.Value, "DATEVALUE 无法解析 '" + t.text + "'");
         }
         return FormulaValue.Num(serial);
@@ -678,9 +678,9 @@ public partial class FormulaFuncsExt {
 
     // 格式代码是否含"未引号 @"（引号串内的 @ 是字面量——COM 实测
     // TEXT(A4,"""pre @ post""") → "abc"，@ 在引号内不替换）。TEXT 文本/布尔分派用。
-    private static bool HasUnquotedAt(string code) {
+    private static bool HasUnquotedAt(string? code) {
         bool inQuote = false;
-        for (int i = 0; i < code.Length; i = i + 1) {
+        for (int i = 0; i < code!.Length; i = i + 1) {
             int c = code[i];
             if (c == 34) { inQuote = !inQuote; continue; }   // '"'
             if (c == 64 && !inQuote) { return true; }        // '@'
@@ -702,8 +702,8 @@ public partial class FormulaFuncsExt {
         if (fmtArg.kind == FValKind.Error) { return fmtArg; }   // 错误原样传播（ToText 会改写成 Value）
         FormulaValue fmt = FormulaEval.ToText(fmtArg);
         if (fmt.kind == FValKind.Error) { return fmt; }
-        string code = fmt.text;
-        if (code.Length == 0) { return FormulaValue.Txt(""); }
+        string? code = fmt.text;
+        if (code!.Length == 0) { return FormulaValue.Txt(""); }
         if (v.kind == FValKind.Text) {
             if (!FormulaFuncsExt.HasUnquotedAt(code)) { return v; }
             string outTxt = FormatCode.FormatText(v.text, code);
@@ -711,7 +711,7 @@ public partial class FormulaFuncsExt {
             return FormulaValue.Txt(outTxt);
         }
         if (v.kind == FValKind.Bool) {
-            if (!FormulaFuncsExt.HasUnquotedAt(code)) {
+            if (!FormulaFuncsExt.HasUnquotedAt(code!)) {
                 return FormulaValue.Txt(v.flag ? "TRUE" : "FALSE");
             }
             string outBl = FormatCode.FormatBool(v.flag, code);
@@ -1201,7 +1201,7 @@ public partial class FormulaFuncsExt {
             if (v.kind == FValKind.Number) { nums.Add(v.number); }
             else if (v.kind == FValKind.Bool) { if (op != 3) { nums.Add(v.flag ? 1.0 : 0.0); } }
             else {
-                if (NumText.TryParse(v.text, out num)) {
+                if (NumText.TryParse(v.text!, out num)) {
                     if (op != 3) { nums.Add(num); }
                 } else if (op != 2 && op != 3) {
                     return FormulaValue.Er(CellError.Value, "SUBTOTAL 文本非数字");

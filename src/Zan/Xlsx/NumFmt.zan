@@ -94,7 +94,7 @@ internal class NumFmt {
     // ---- 最小格式化 ----
 
     // 按格式串格式化值（TEXT/CSV 展示）。未知/复杂格式回落 General 编码。
-    public static string Apply(string code, double v, out bool isDate) {
+    public static string Apply(string? code, double v, out bool isDate) {
         isDate = false;
         if (code == null || code.Length == 0 || code == "General") {
             return NumText.Encode(v);

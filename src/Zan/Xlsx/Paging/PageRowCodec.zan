@@ -1,6 +1,5 @@
 using System;
 using System.Buffers.Binary;
-using System.IO;
 using Zan.Office.Core;
 using Zan.Xlsx;
 
@@ -22,14 +21,14 @@ internal class PageRowCodec {
     }
 
     // 发布行偏移前不改动缓存中的原值，写入失败时可继续读取旧行。
-    internal int Encode(XlsxReadRow row, int editCol, CellValue edit) {
-        int width = Math.Max(row.cells.Count, editCol + 1);
-        this.buffer[4] = (byte)(row.outlineLevel | (row.hidden ? 8 : 0) | (row.collapsed ? 16 : 0));
+    internal int Encode(XlsxReadRow? row, int editCol, CellValue? edit) {
+        int width = Math.Max(row!.cells.Count, editCol + 1);
+        this.buffer[4] = (byte)(row!.outlineLevel | (row!.hidden ? 8 : 0) | (row!.collapsed ? 16 : 0));
         int pos = 5;
         for (int col = 0; col < width; col++) {
-            CellValue v = null;
+            CellValue? v = null;
             if (col == editCol) { v = edit; }
-            else if (col < row.cells.Count) { v = row.cells[col]; }
+            else if (col < row!.cells.Count) { v = row!.cells[col]; }
             int kind = v == null ? 0 : (int)v.kind;
             this.Reserve(pos, 1);
             this.buffer[pos++] = (byte)kind;

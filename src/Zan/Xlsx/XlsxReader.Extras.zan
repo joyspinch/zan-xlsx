@@ -1,0 +1,257 @@
+using System;
+using Zan.Xml;
+using Zan.Office.Core;
+namespace Zan.Xlsx;
+
+public partial class XlsxReader {
+    private void ParseSheetComments(Sheet sheet, string sheetPath) {
+        if (sheet == null || sheetPath == null || sheetPath.Length == 0) { return; }
+        string sheetRelsPath = OoxmlPackage.RelsPathFor(sheetPath);
+        XmlDocument? sheetRelsDoc = this.TryLoadXml(sheetRelsPath, false);
+        if (sheetRelsDoc == null) { return; }
+        Dictionary<string, XlsxRel> sRels = new Dictionary<string, XlsxRel>();
+        this.CollectRels(sheetRelsDoc, sRels);
+        XlsxRel? cRel = this.FindRelByType(sRels, "comments");
+        if (cRel == null) { return; }
+        string commentPath = OoxmlPackage.ResolveTarget(sheetPath, cRel.target);
+        XmlDocument? cDoc = this.TryLoadXml(commentPath, false);
+        if (cDoc == null) { return; }
+        XmlNode? root = cDoc.RootElement();
+        if (root == null) { return; }
+
+        List<string> authors = new List<string>();
+        XmlNode? authorsEl = XlsxReader.FindChildLocal(root, "authors");
+        List<XmlNode>? authChs = authorsEl != null ? authorsEl.children : null;
+        if (authChs != null) {
+            for (int i = 0; i < authChs.Count; i = i + 1) {
+                XmlNode a = authChs[i];
+                if (a.kind == 0 && XmlNode.LocalNameOf(a.name) == "author") {
+                    authors.Add(a.InnerText());
+                }
+            }
+        }
+
+        XmlNode? listEl = XlsxReader.FindChildLocal(root, "commentList");
+        if (listEl == null) { return; }
+        List<XmlNode>? listChs = listEl.children;
+        if (listChs == null) { return; }
+        for (int i = 0; i < listChs.Count; i = i + 1) {
+            XmlNode cmNode = listChs[i];
+            if (cmNode.kind != 0 || XmlNode.LocalNameOf(cmNode.name) != "comment") { continue; }
+            string refAttr = cmNode.AttrOr("ref", "");
+            int row = 0;
+            int col = 0;
+            if (!A1.TryParseCell(refAttr, out row, out col)) { continue; }
+            int authIdx = 0;
+            string auth = "";
+            if (NumText.TryParseInt(cmNode.AttrOr("authorId", "0"), out authIdx)) {
+                if (authIdx >= 0 && authIdx < authors.Count) { auth = authors[authIdx]; }
+            }
+            XmlNode? textEl = XlsxReader.FindChildLocal(cmNode, "text");
+            string txt = "";
+            if (textEl != null) {
+                StringBuilder sb = new StringBuilder();
+                XlsxReader.CollectCommentText(textEl, sb);
+                txt = sb.ToString();
+            }
+            if (txt.Length > 0) {
+                sheet.comments.Add(new CellComment(row, col, auth, txt));
+            }
+        }
+    }
+
+    private static void CollectCommentText(XmlNode node, StringBuilder sb) {
+        XlsxReader.CollectCommentTextDepth(node, sb, 0);
+    }
+
+    private static void CollectCommentTextDepth(XmlNode node, StringBuilder sb, int depth) {
+        if (node == null || depth > XlsxReader.MaxXmlDepth) { return; }
+        if (node.kind == 0 && XmlNode.LocalNameOf(node.name) == "t") {
+            sb.Append(node.InnerText());
+            return;
+        }
+        List<XmlNode>? chs = node.children;
+        if (chs == null) { return; }
+        for (int i = 0; i < chs.Count; i = i + 1) {
+            XlsxReader.CollectCommentTextDepth(chs[i], sb, depth + 1);
+        }
+    }
+
+    private void ParseDefinedNames(XmlNode? el, Workbook doc, List<int> tabSheetIds) {
+        if (el == null || doc == null) { return; }
+        List<XmlNode>? chs = el.children;
+        if (chs == null) { return; }
+        for (int i = 0; i < chs.Count; i = i + 1) {
+            XmlNode dnNode = chs[i];
+            if (dnNode.kind != 0 || XmlNode.LocalNameOf(dnNode.name) != "definedName") { continue; }
+            string nm = dnNode.AttrOr("name", "");
+            if (nm.Length == 0) { continue; }
+            int scopeSid = 0 - 1;
+            string lsidStr = dnNode.AttrOr("localSheetId", "");
+            if (lsidStr.Length > 0) {
+                int lsid = 0;
+                if (NumText.TryParseInt(lsidStr, out lsid) && tabSheetIds != null &&
+                    lsid >= 0 && lsid < tabSheetIds.Count && tabSheetIds[lsid] >= 0) {
+                    scopeSid = tabSheetIds[lsid];
+                } else {
+                    continue;
+                }
+            }
+            string refers = dnNode.InnerText();
+            string comment = dnNode.AttrOr("comment", "");
+            string hidStr = dnNode.AttrOr("hidden", "0").ToLower();
+            bool hidden = hidStr == "1" || hidStr == "true";
+            DefinedName dnObj = new DefinedName(nm, refers, scopeSid);
+            dnObj.comment = comment;
+            dnObj.hidden = hidden;
+            doc.definedNames.Add(dnObj);
+        }
+    }
+
+    private void ParseSheetHyperlinks(XmlNode? hlEl, Sheet sheet, string sheetPath) {
+        if (hlEl == null || sheet == null) { return; }
+        List<XmlNode>? hlChs = hlEl.children;
+        if (hlChs == null) { return; }
+        Dictionary<string, XlsxRel>? sRels = null;
+        bool relsLoaded = false;
+        for (int i = 0; i < hlChs.Count; i = i + 1) {
+            XmlNode hn = hlChs[i];
+            if (hn.kind != 0 || XmlNode.LocalNameOf(hn.name) != "hyperlink") { continue; }
+            string refAttr = hn.AttrOr("ref", "");
+            if (refAttr.Length == 0) { continue; }
+            RangeRef rr = XlsxReader.ParseRange(refAttr);
+            if (rr.minRow > rr.maxRow || rr.minCol > rr.maxCol) { continue; }
+            string rid = hn.AttrOr("r:id", "");
+            string target = "";
+            if (rid.Length > 0) {
+                if (!relsLoaded) {
+                    relsLoaded = true;
+                    if (sheetPath != null && sheetPath.Length > 0) {
+                        string sheetRelsPath = OoxmlPackage.RelsPathFor(sheetPath);
+                        XmlDocument? sheetRelsDoc = this.TryLoadXml(sheetRelsPath, false);
+                        if (sheetRelsDoc != null) {
+                            sRels = new Dictionary<string, XlsxRel>();
+                            this.CollectRels(sheetRelsDoc, sRels);
+                        }
+                    }
+                }
+                if (sRels != null) {
+                    XlsxRel? rel = this.GetRel(sRels, rid);
+                    if (rel != null) { target = rel.target; }
+                }
+            }
+            string loc = hn.AttrOr("location", "");
+            string tooltip = hn.AttrOr("tooltip", "");
+            string display = hn.AttrOr("display", "");
+            if (target.Length > 0 || loc.Length > 0) {
+                sheet.hyperlinks.Add(new SheetHyperlink(rr, target, loc, tooltip, display));
+            }
+        }
+    }
+
+    private void ParsePivotTables(XmlNode wbRoot, string workbookPath,
+        Dictionary<string, XlsxRel> wbRels, Workbook doc, XlsxPackage pkg) {
+        if (wbRoot == null || doc == null || pkg == null) { return; }
+        Dictionary<int, XlsxPivotCacheInfo> caches = new Dictionary<int, XlsxPivotCacheInfo>();
+        XmlNode? pcsEl = XlsxReader.FindChildLocal(wbRoot, "pivotCaches");
+        if (pcsEl != null) {
+            List<XmlNode> pcList = pcsEl.Elements("pivotCache");
+            for (int i = 0; i < pcList.Count; i = i + 1) {
+                XmlNode pc = pcList[i];
+                int cid = 0;
+                if (!NumText.TryParseInt(pc.AttrOr("cacheId", "0"), out cid) || cid <= 0) { continue; }
+                string rid = pc.AttrOr("r:id", "");
+                XlsxRel? rel = this.GetRel(wbRels, rid);
+                if (rel == null || rel.target == "") { continue; }
+                string cachePath = XlsxReader.JoinPath(workbookPath, rel.target);
+                XmlDocument? cDoc = this.TryLoadXml(cachePath, false);
+                XmlNode? cRoot = cDoc != null ? cDoc.RootElement() : null;
+                if (cRoot == null) { continue; }
+                XlsxPivotCacheInfo info = XlsxPivotCodec.ParseCacheDef(cRoot, doc, cid);
+                if (!caches.ContainsKey(cid)) { caches.Add(cid, info); }
+            }
+        }
+
+        for (int si = 0; si < pkg.sheetParts.Count; si = si + 1) {
+            XlsxSheetPart sp = pkg.sheetParts[si];
+            Sheet? sh = doc.GetSheet(sp.sheetId);
+            if (sh == null || sp.partPath == "" || sp.relsPath == "") { continue; }
+            XmlDocument? sRelsDoc = this.TryLoadXml(sp.relsPath, false);
+            if (sRelsDoc == null) { continue; }
+            XmlNode? rRoot = sRelsDoc.RootElement();
+            if (rRoot == null) { continue; }
+            List<XmlNode>? rChs = rRoot.children;
+            if (rChs == null) { continue; }
+            for (int ri = 0; ri < rChs.Count; ri = ri + 1) {
+                XmlNode rn = rChs[ri];
+                if (rn.kind != 0 || XmlNode.LocalNameOf(rn.name) != "Relationship") { continue; }
+                string typ = rn.AttrOr("Type", "");
+                if (!typ.EndsWith("/pivotTable")) { continue; }
+                string tgt = rn.AttrOr("Target", "");
+                if (tgt == "") { continue; }
+                string ptPath = OoxmlPackage.ResolveTarget(sp.partPath, tgt);
+                XmlDocument? ptDoc = this.TryLoadXml(ptPath, false);
+                XmlNode? ptRoot = ptDoc != null ? ptDoc.RootElement() : null;
+                if (ptRoot == null) { continue; }
+                PivotTableDef? pt = XlsxPivotCodec.ParsePivotTableDef(ptRoot, caches);
+                if (pt != null) {
+                    sh.pivotTables.Add(pt);
+                }
+            }
+        }
+    }
+
+    private void ParseTables(Workbook doc, XlsxPackage pkg) {
+        if (doc == null || pkg == null) { return; }
+        for (int si = 0; si < pkg.sheetParts.Count; si = si + 1) {
+            XlsxSheetPart sp = pkg.sheetParts[si];
+            Sheet? sh = doc.GetSheet(sp.sheetId);
+            if (sh == null || sp.partPath == "" || sp.relsPath == "") { continue; }
+            XmlDocument? sRelsDoc = this.TryLoadXml(sp.relsPath, false);
+            if (sRelsDoc == null) { continue; }
+            XmlNode? rRoot = sRelsDoc.RootElement();
+            if (rRoot == null) { continue; }
+            List<XmlNode>? rChs = rRoot.children;
+            if (rChs == null) { continue; }
+            for (int ri = 0; ri < rChs.Count; ri = ri + 1) {
+                XmlNode rn = rChs[ri];
+                if (rn.kind != 0 || XmlNode.LocalNameOf(rn.name) != "Relationship") { continue; }
+                string typ = rn.AttrOr("Type", "");
+                if (!typ.EndsWith("/table")) { continue; }
+                string tgt = rn.AttrOr("Target", "");
+                if (tgt == "") { continue; }
+                string tblPath = OoxmlPackage.ResolveTarget(sp.partPath, tgt);
+                XmlDocument? tblDoc = this.TryLoadXml(tblPath, false);
+                XmlNode? tblRoot = tblDoc != null ? tblDoc.RootElement() : null;
+                if (tblRoot == null) { continue; }
+                TableDef? tb = XlsxTableCodec.ParseTableXml(tblRoot);
+                if (tb != null) {
+                    if (tb.columns.Count == 0) { tb.SyncColumnsFromSheet(sh); }
+                    sh.tables.Add(tb);
+                }
+            }
+        }
+    }
+
+    private void ReadCoreProperties(Workbook doc, XmlDocument rootRels) {
+        string corePath = this.FindTargetByType(rootRels, "core-properties");
+        if (corePath == null || corePath.Length == 0) { corePath = "docProps/core.xml"; }
+        XmlDocument? coreDoc = this.TryLoadXml(corePath, false);
+        if (coreDoc == null) { return; }
+        XmlNode? root = coreDoc.RootElement();
+        if (root == null) { return; }
+        List<XmlNode>? rChs = root.children;
+        if (rChs == null) { return; }
+        for (int i = 0; i < rChs.Count; i = i + 1) {
+            XmlNode ch = rChs[i];
+            if (ch == null || ch.kind != 0) { continue; }
+            string ln = ch.LocalName();
+            string txt = ch.InnerText();
+            if (txt == null) { txt = ""; }
+            if (ln == "title") { doc.docTitle = txt; }
+            else if (ln == "creator") { doc.docAuthor = txt; }
+            else if (ln == "subject") { doc.docSubject = txt; }
+            else if (ln == "keywords") { doc.docKeywords = txt; }
+        }
+    }
+}

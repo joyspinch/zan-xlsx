@@ -1,0 +1,5 @@
+
+namespace Zan.Xlsx.Paging;
+
+// 第一个参数是已处理的末行行号（从 1 开始），不是物理记录条数。返回 false 取消。
+public delegate bool SheetPageProgress(int lastRow, long temporaryBytes);

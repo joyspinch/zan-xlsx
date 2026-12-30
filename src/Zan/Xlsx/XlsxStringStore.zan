@@ -8,24 +8,24 @@ namespace Zan.Xlsx;
 internal class XlsxStringStore : IDisposable {
     private List<string> hot = new List<string>();
     private int hotBytes;
-    private FileStream text;
-    private FileStream offsets;
+    private FileStream? text;
+    private FileStream? offsets;
     private int spilled;
     private int bytes;
     // 块尾是每个字符串相对块首的结束位置。短字符串乱序查找只需一次小块读取。
     private const int ItemsPerBlock = 128;
     private const int PageSize = 65536;
-    private int[] ends;
-    private int[] directory;
-    private int[] bounds;
+    private int[] ends = new int[0];
+    private int[] directory = new int[0];
+    private int[] bounds = new int[0];
     private int pending;
     private int blockStart;
     private int blockSize;
     private int loadedBlock = -1;
-    private byte[] page;
+    private byte[] page = new byte[0];
     private int pageStart;
     private int pageBytes;
-    private byte[] scratch;
+    private byte[] scratch = new byte[0];
 
     internal void Add(string s) {
         if (this.text == null && this.hot.Count < 4096 && this.hotBytes + s.Length <= 1048576) {
@@ -41,7 +41,7 @@ internal class XlsxStringStore : IDisposable {
             this.directory = new int[32768];
             this.bounds = new int[2];
         }
-        if (this.text.WriteFrom((nint)s, s.Length) != s.Length) { throw new IOException("XLSX: cannot spool shared strings"); }
+        if (this.text!.WriteFrom((nint)s, s.Length) != s.Length) { throw new IOException("XLSX: cannot spool shared strings"); }
         this.bytes += s.Length;
         this.ends[this.pending] = this.bytes - this.blockStart;
         this.pending++;
@@ -51,7 +51,7 @@ internal class XlsxStringStore : IDisposable {
 
     private void FinishBlock() {
         int size = this.pending * 4;
-        if (this.text.WriteFrom((nint)this.ends, size) != size) { throw new IOException("XLSX: cannot write string offsets"); }
+        if (this.text!.WriteFrom((nint)this.ends, size) != size) { throw new IOException("XLSX: cannot write string offsets"); }
         this.bytes += size;
         int block = (this.spilled - 1) / ItemsPerBlock;
         if (block < this.directory.Length) {
@@ -59,13 +59,13 @@ internal class XlsxStringStore : IDisposable {
         } else {
             // 目录上限 128 KiB。超出部分每块只写一对边界，仍可按块号直接定位。
             if (this.offsets == null) {
-                string path = this.text.Path() + ".idx";
+                string path = this.text!.Path() + ".idx";
                 if (File.Exists(path)) { throw new IOException("XLSX: temporary index already exists"); }
                 this.offsets = FileStream.OpenWrite(path);
             }
             this.bounds[0] = this.blockStart;
             this.bounds[1] = this.bytes;
-            if (this.offsets.WriteFrom((nint)this.bounds, 8) != 8) { throw new IOException("XLSX: cannot write block index"); }
+            if (this.offsets!.WriteFrom((nint)this.bounds, 8) != 8) { throw new IOException("XLSX: cannot write block index"); }
         }
         this.blockStart = this.bytes;
         this.pending = 0;
@@ -94,7 +94,7 @@ internal class XlsxStringStore : IDisposable {
             bool backward = this.pageBytes == 0 ? index >= ItemsPerBlock / 2 : pos < this.pageStart;
             this.pageStart = backward ? Math.Max(0, end - PageSize) : pos;
             this.pageBytes = Math.Min(PageSize, this.blockSize - this.pageStart);
-            XlsxStringStore.ReadAt(this.text, this.blockStart + this.pageStart, (nint)this.page, this.pageBytes);
+            XlsxStringStore.ReadAt(this.text!, this.blockStart + this.pageStart, (nint)this.page, this.pageBytes);
         }
         return this.page.ToStr(pos - this.pageStart, size);
     }
@@ -105,7 +105,7 @@ internal class XlsxStringStore : IDisposable {
             this.blockStart = block == 0 ? 0 : this.directory[block - 1];
             limit = this.directory[block];
         } else {
-            XlsxStringStore.ReadAt(this.offsets, (long)(block - this.directory.Length) * 8L, (nint)this.bounds, 8);
+            XlsxStringStore.ReadAt(this.offsets!, (long)(block - this.directory.Length) * 8L, (nint)this.bounds, 8);
             this.blockStart = this.bounds[0];
             limit = this.bounds[1];
         }
@@ -118,23 +118,23 @@ internal class XlsxStringStore : IDisposable {
         this.pageStart = 0;
         this.pageBytes = 0;
         if (this.blockSize + trailer <= PageSize) {
-            XlsxStringStore.ReadAt(this.text, this.blockStart, (nint)this.page, this.blockSize + trailer);
+            XlsxStringStore.ReadAt(this.text!, this.blockStart, (nint)this.page, this.blockSize + trailer);
             int count = trailer / 4;
             for (int i = 0; i < count; i++) { this.ends[i] = BitConverter.ToInt32(this.page, this.blockSize + i * 4); }
             this.pageBytes = this.blockSize;
         } else {
-            XlsxStringStore.ReadAt(this.text, limit - trailer, (nint)this.ends, trailer);
+            XlsxStringStore.ReadAt(this.text!, limit - trailer, (nint)this.ends, trailer);
         }
         this.loadedBlock = block;
     }
 
-    private static void ReadAt(FileStream file, long start, nint buffer, int count) {
-        if (file.Seek(start, 0) != start || file.ReadInto(buffer, count) != count) {
+    private static void ReadAt(FileStream? file, long start, nint buffer, int count) {
+        if (file!.Seek(start, 0) != start || file!.ReadInto(buffer, count) != count) {
             throw new IOException("XLSX: cannot read shared string block");
         }
     }
 
-    private static void Remove(FileStream file) {
+    private static void Remove(FileStream? file) {
         if (file == null) { return; }
         string path = file.Path();
         file.Close();
@@ -144,12 +144,12 @@ internal class XlsxStringStore : IDisposable {
     }
 
     internal void Close() {
-        FileStream off = this.offsets;
-        FileStream txt = this.text;
+        FileStream? off = this.offsets;
+        FileStream? txt = this.text;
         this.offsets = null;
         this.text = null;
         try { XlsxStringStore.Remove(off); }
-        finally { XlsxStringStore.Remove(txt); }
+        finally { XlsxStringStore.Remove(txt!); }
     }
 
     public void Dispose() {

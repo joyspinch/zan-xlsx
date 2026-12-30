@@ -1,7 +1,3 @@
-using System;
-using System.Text;
-using Zan.Office.Core;
-using Zan.Office.Core.Commands;
 namespace Zan.Xlsx.Formula;
 
 // 数据清洗与商业分析工具（Headless）：删除重复项 / 分列 / 单变量求解（Goal Seek）。

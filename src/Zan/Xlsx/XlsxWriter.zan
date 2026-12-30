@@ -186,7 +186,7 @@ public partial class XlsxWriter {
     }
 
     private void WriteArchive(Workbook doc, string temp, XlsxWriteRows? output, int rows, int cols) {
-        ZipWriter file = ZipWriter.Open(temp);
+        ZipWriter? file = ZipWriter.Open(temp);
         bool closed = false;
         try {
             XlsxArchive archive = new XlsxArchive(file);
@@ -194,11 +194,11 @@ public partial class XlsxWriter {
             archive.rowCount = rows;
             archive.colCount = cols;
             if (!this.SaveWorkbook(doc, archive)) { throw new Exception(this.error); }
-            file.Close();
+            file!.Close();
             closed = true;
         } finally {
             this.ReleaseBuilders();
-            if (!closed) { file.Abort(); }
+            if (!closed) { file!.Abort(); }
         }
     }
 

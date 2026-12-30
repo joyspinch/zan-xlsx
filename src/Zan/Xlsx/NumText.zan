@@ -1,5 +1,4 @@
 using System;
-using System.Text;
 
 namespace Zan.Xlsx;
 
@@ -18,7 +17,7 @@ public class NumText {
         return t;
     }
 
-    public static bool TryParse(string s, out double value) {
+    public static bool TryParse(string? s, out double value) {
         if (s == null || s.Length == 0) {
             value = 0.0;
             return false;

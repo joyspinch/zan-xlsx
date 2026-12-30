@@ -1,6 +1,3 @@
-using System;
-using Zan.IO.Compression;
-using Zan.Office.Core;
 
 namespace Zan.Xlsx;
 
@@ -20,20 +17,6 @@ namespace Zan.Xlsx;
 // 边界：本类只读原字节、不改模型；持 byte[]（原归档）与条目表，无环（ARC 安全）。
 // ============================================================================
 
-// 原文件里一张建模表 → 部件来源（Load 时绑定 sheet.id）。
-public class XlsxSheetPart {
-    public int sheetId;
-    // 包内路径（如 "xl/worksheets/sheet1.xml"）；原文件无部件时为 ""。
-    public string partPath;
-    // 对应 rels 部件路径（可能不存在）。
-    public string relsPath;
-
-    public XlsxSheetPart(int sheetId, string partPath, string relsPath) {
-        this.sheetId = sheetId;
-        this.partPath = partPath;
-        this.relsPath = relsPath;
-    }
-}
 
 public class XlsxPackage : OoxmlPackage {
     // 关键部件路径（读侧按原文件关系解析后记录）。

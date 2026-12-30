@@ -1,4 +1,3 @@
-using System;
 using Zan.Office.Core;
 
 namespace Zan.Xlsx.Formula;
@@ -9,7 +8,7 @@ public class FNode {
     public FNodeKind kind;
     // 字面量/叶子。
     public double number;
-    public string text;
+    public string? text;
     public bool flag;
     public CellError err;
     // 引用（sheetName 为 "" 表示当前表；sheetId 解析期绑定，-1 = 未绑定/当前表）。

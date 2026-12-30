@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Threading;
 using Zan.Xml;
 using Zan.IO.Compression;
@@ -27,8 +26,8 @@ internal class XlsxXmlRecords {
         this.consume = consume;
     }
 
-    internal bool Read(ZipFileReader zip, string name, AtomicInt stop) {
-        Exception failed = null;
+    internal bool Read(ZipFileReader zip, string name, AtomicInt? stop) {
+        Exception? failed = null;
         bool ok = zip.StreamEntry(name, 536870912, (byte[] bytes, int length) => {
             if (stop != null && stop.Load() != 0) { return false; }
             try { return this.Feed(bytes, length); }

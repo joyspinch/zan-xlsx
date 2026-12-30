@@ -10,16 +10,13 @@ using Zan.Office.Core;
 namespace Zan.Xlsx;
 
 
-public delegate bool XlsxVisitRow(XlsxReadRow row);
-public delegate bool XlsxVisitBatch(List<XlsxReadRow> rows);
-
 // 批量导入只读取值和公式缓存，不创建 Workbook，也不执行公式。
 public class XlsxRowReader {
     private XlsxStringStore strings = new XlsxStringStore();
     private XlsxVisitRow visit;
     private int nextRow;
     private int sheetId;
-    private string sheetName;
+    private string sheetName = "";
 
     private XlsxRowReader(XlsxVisitRow visit) { this.visit = visit; }
 
@@ -31,7 +28,7 @@ public class XlsxRowReader {
         return XlsxRowReader.ReadFile(path, sheetIndex, visit, null, out id, out name);
     }
 
-    internal static bool ReadFile(string path, int sheetIndex, XlsxVisitRow visit, AtomicInt stop, out int id, out string name) {
+    internal static bool ReadFile(string path, int sheetIndex, XlsxVisitRow visit, AtomicInt? stop, out int id, out string name) {
         id = 0;
         name = "";
         if (sheetIndex < 0 || visit == null) { throw new ArgumentException("XLSX: invalid sheet index or visitor"); }
@@ -111,7 +108,7 @@ public class XlsxRowReader {
             try { return this.Row(doc); }
             catch (Exception ex) { rowError = ex; return false; }
         });
-        bool rowsOk = rows.Read(zip, part, stop);
+        bool rowsOk = rows.Read(zip, part, stop!);
         if (rowError != null) { throw rowError; }
         return rowsOk;
     }

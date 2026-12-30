@@ -1156,7 +1156,7 @@ public class FormulaEngine {
         if (v == null || v.kind == FValKind.Error) { return ""; }
         FormulaValue tv = FormulaEval.ToText(v);
         if (tv == null || tv.kind == FValKind.Error || tv.text == null) { return ""; }
-        return tv.text;
+        return tv.text!;
     }
 
     // 解析定义名称的引用区域（单格或矩形区域）；非区域/解析失败返回 false。

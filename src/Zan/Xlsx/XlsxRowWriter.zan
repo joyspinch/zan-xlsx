@@ -1,12 +1,8 @@
 using System;
-using System.IO;
-using System.Text;
 using Zan.Office.Core;
 
 namespace Zan.Xlsx;
 
-// 回调仅在 SaveRowsFile 期间有效。逐行、逐列写值，无须创建 Row/Cell 或共享字符串表。
-public delegate void XlsxWriteRows(XlsxRowWriter rows);
 
 public class XlsxRowWriter {
     private XlsxArchive? archive;
