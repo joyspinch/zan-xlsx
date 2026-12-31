@@ -493,23 +493,10 @@ public partial class XlsxReader {
         return null;
     }
 
-    // 根关系表里找 officeDocument 主部件（FindTargetByType 的独立实现，多关系容忍）。
+    // 根关系表里找 officeDocument 主部件（复用 OoxmlPackage.FindTargetByType）。
     private string FindTargetByType(XmlDocument relsDoc, string typeTail) {
-        XmlNode? root = relsDoc.RootElement();
-        if (root == null) { return ""; }
-        List<XmlNode> items = root.Elements("Relationship");
-        for (int i = 0; i < items.Count; i = i + 1) {
-            XmlNode n = items[i];
-            string type = n.AttrOr("Type", "");
-            int slash = type.LastIndexOf("/");
-            if (slash >= 0) { type = type.Substring(slash + 1); }
-            if (type != typeTail) { continue; }
-            string target = n.AttrOr("Target", "");
-            return OoxmlPackage.ResolveTarget("", target);
-        }
-        return "";
+        return OoxmlPackage.FindTargetByType(relsDoc, typeTail);
     }
-
 
     // "xl/workbook.xml" + "worksheets/sheet1.xml" → "xl/worksheets/sheet1.xml"；
     // 复用 OoxmlPackage.ResolveTarget 统一抵御 ../ 越狱、反斜杠与控制字符。
@@ -519,15 +506,12 @@ public partial class XlsxReader {
 
     // 取目录段（含结尾斜杠；无目录给 ""）。
     public static string DirName(string path) {
-        int slash = path.LastIndexOf("/");
-        if (slash < 0) { return ""; }
-        return path.Substring(0, slash + 1);
+        return OoxmlPackage.DirName(path);
     }
 
     // 取文件名段。
     public static string BaseName(string path) {
-        int slash = path.LastIndexOf("/");
-        return path.Substring(slash + 1);
+        return OoxmlPackage.BaseName(path);
     }
 
     // ---- sharedStrings ----

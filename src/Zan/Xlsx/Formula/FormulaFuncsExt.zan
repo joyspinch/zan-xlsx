@@ -1225,7 +1225,7 @@ public partial class FormulaFuncsExt {
                 if (lastWasLetter) { sb.Append(one.ToLower()); } else { sb.Append(one.ToUpper()); }
                 lastWasLetter = true;
             } else {
-                sb.Append(t.text!.Substring(i, used));
+                sb.Append(new StringView((nint)t.text! + (nint)i, used));
                 lastWasLetter = false;
             }
             i = i + used;

@@ -66,24 +66,24 @@ public static class FormulaShift {
                     }
                     i = i + 1;
                 }
-                sb.Append(formulaText.Substring(startB, i - startB));
+                sb.Append(new StringView((nint)formulaText + (nint)startB, i - startB));
                 continue;
             }
             if (FormulaShift.IsWordStart(c)) {
                 int we = FormulaShift.ScanWord(formulaText, i);
                 int nb = we < len ? formulaText[we] : 0 - 1;
                 if (nb == 40) {                                            // '(' 函数名——不Shift（LOG10 也是名字）
-                    sb.Append(formulaText.Substring(i, we - i));
+                    sb.Append(new StringView((nint)formulaText + (nint)i, we - i));
                     i = we;
                     continue;
                 }
                 if (nb == 91) {                                            // '[' 结构化引用表名（Tbl1[A1]）——表名原样保留
-                    sb.Append(formulaText.Substring(i, we - i));
+                    sb.Append(new StringView((nint)formulaText + (nint)i, we - i));
                     i = we;
                     continue;
                 }
                 if (nb == 33) {                                            // '!' 表名前缀——名字不动，其后引用动
-                    sb.Append(formulaText.Substring(i, we - i));
+                    sb.Append(new StringView((nint)formulaText + (nint)i, we - i));
                     sb.Append("!");
                     i = FormulaShift.ShiftRefTail(formulaText, we + 1, sb, dRow, dCol);
                     continue;
@@ -92,7 +92,7 @@ public static class FormulaShift {
                     // 3D 跨表前缀 SheetA:SheetB!Ref —— 两端表名均不动（避免 Q1:Q4 / Jan:Mar 被误作单元格或列引用平移）
                     int we2 = FormulaShift.ScanWord(formulaText, we + 1);
                     if (we2 < len && formulaText[we2] == 33) {
-                        sb.Append(formulaText.Substring(i, we2 - i));
+                        sb.Append(new StringView((nint)formulaText + (nint)i, we2 - i));
                         sb.Append("!");
                         i = FormulaShift.ShiftRefTail(formulaText, we2 + 1, sb, dRow, dCol);
                         continue;
@@ -312,7 +312,7 @@ public static class FormulaShift {
                 }
             }
         }
-        sb.Append(text.Substring(i, ne - i));
+        sb.Append(new StringView((nint)text + (nint)i, ne - i));
         return ne;
     }
 
@@ -386,7 +386,7 @@ public static class FormulaShift {
             }
             j = j + 1;
         }
-        sb.Append(s.Substring(i, j - i));
+        sb.Append(new StringView((nint)s + (nint)i, j - i));
         return j;
     }
 
@@ -403,7 +403,7 @@ public static class FormulaShift {
             }
             j = j + 1;
         }
-        sb.Append(s.Substring(i, j - i));
+        sb.Append(new StringView((nint)s + (nint)i, j - i));
         if (j < n && s[j] == 33) {
             sb.Append("!");
             return FormulaShift.ShiftRefTail(s, j + 1, sb, dRow, dCol);

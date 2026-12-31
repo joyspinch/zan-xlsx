@@ -244,7 +244,7 @@ internal class NumFmt {
             if (c == 34) {
                 int end = code.IndexOf("\"", i + 1);
                 if (end < 0) { end = code.Length; }
-                sb.Append(code.Substring(i + 1, end - i - 1));
+                sb.Append(new StringView((nint)code + (nint)(i + 1), end - i - 1));
                 i = end + 1;
                 continue;
             }
