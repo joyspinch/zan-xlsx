@@ -5,7 +5,7 @@ description = "Headless OOXML SpreadsheetML (.xlsx) reader/writer + formula engi
 author = "Zan Team"
 license = "LicenseRef-Zan-MIT-Custom"
 catalog = "Zan.Xlsx"
-capabilities = ["File"]
+capabilities = ["File", "Native"]
 
 [dependencies]
 Zan.IO = { version = "^1.0.0", source = "github:joyspinch/zan-io#main" }
